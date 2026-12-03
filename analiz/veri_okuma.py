@@ -34,6 +34,13 @@ def vardiyalari_oku(motor: Engine) -> pd.DataFrame:
     return pd.read_sql("select vardiya_kodu, tarih, vardiya_tipi from vardiyalar", motor)
 
 
+def kusur_sebeplerini_oku(motor: Engine) -> pd.DataFrame:
+    """Kusur sebeplerinin numarasını, aşamasını ve adını okur."""
+    return pd.read_sql(
+        "select sebep_id, asama, sebep_adi from kusur_sebepleri order by sebep_id", motor
+    )
+
+
 def uretim_verilerini_oku(motor: Engine) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Bütün vardiyaların pres çalışmalarını ve fire kayıtlarını okur."""
     pres_calismalari = pd.read_sql(
@@ -42,7 +49,7 @@ def uretim_verilerini_oku(motor: Engine) -> tuple[pd.DataFrame, pd.DataFrame]:
         motor,
     )
     fire_kayitlari = pd.read_sql(
-        "select vardiya_kodu, kusurlu_kg from fire_kayitlari",
+        "select vardiya_kodu, sebep_id, kusurlu_kg from fire_kayitlari",
         motor,
     )
     return pres_calismalari, fire_kayitlari

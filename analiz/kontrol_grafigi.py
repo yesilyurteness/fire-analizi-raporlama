@@ -50,3 +50,29 @@ def laney_p_hesapla(veri: pd.DataFrame, vardiyalar: pd.DataFrame) -> pd.DataFram
     sonuc["ust_sinir"] = p_ortalama + 3 * sigma * sigma_z
     sonuc["sinir_disi"] = (p > sonuc["ust_sinir"]) | (p < sonuc["alt_sinir"])
     return sonuc
+
+
+def sebep_bazinda_laney_p(
+    fire_kayitlari: pd.DataFrame,
+    uretim: pd.DataFrame,
+    vardiyalar: pd.DataFrame,
+) -> pd.DataFrame:
+    """Laney p′ hesabını her kusur sebebi için ayrı ayrı çalıştırır.
+
+    fire_kayitlari: vardiya_kodu, sebep_id ve kusurlu_kg kolonları.
+    uretim: vardiya başına bir satır; vardiya_kodu ve pres_cikis_kg kolonları (n).
+    vardiyalar: vardiya_kodu, tarih ve vardiya_tipi kolonları.
+
+    Dönen tabloda her vardiya-sebep çifti için bir satır vardır.
+    """
+    sonuclar = []
+    for sebep_id, sebep_kayitlari in fire_kayitlari.groupby("sebep_id"):
+        kusur = sebep_kayitlari.groupby("vardiya_kodu")["kusurlu_kg"].sum().reset_index()
+        # Bütün vardiyalar kalsın; o sebep için kaydı olmayan vardiyada kusurlu kg = 0.
+        veri = uretim[["vardiya_kodu", "pres_cikis_kg"]].merge(kusur, on="vardiya_kodu", how="left")
+        veri["kusurlu_kg"] = veri["kusurlu_kg"].fillna(0)
+
+        sonuc = laney_p_hesapla(veri, vardiyalar)
+        sonuc.insert(1, "sebep_id", sebep_id)   # vardiya_kodu'dan sonraki kolona koy
+        sonuclar.append(sonuc)
+    return pd.concat(sonuclar, ignore_index=True)

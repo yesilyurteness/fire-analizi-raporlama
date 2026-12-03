@@ -9,7 +9,7 @@ from datetime import date
 import pandas as pd
 import pytest
 
-from analiz.kontrol_grafigi import laney_p_hesapla
+from analiz.kontrol_grafigi import laney_p_hesapla, sebep_bazinda_laney_p
 
 
 def ardisik_vardiyalar(gun_sayisi):
@@ -73,3 +73,45 @@ def test_alt_sinir_sifirin_altina_inmez():
     # Hesaplanan alt sınır 0,02 − 3 · 0,014 · 1,2665 ≈ −0,033 → 0'a çekilir.
     assert (sonuc["alt_sinir"] == 0).all()
     assert sonuc["ust_sinir"].iloc[0] == pytest.approx(0.02 + 3 * 0.014 * sigma_z)
+
+
+def sebep_testi_verisi():
+    """7 vardiya, n = 100, iki sebep içeren küçük bir veri seti hazırlar."""
+    vardiyalar = ardisik_vardiyalar(4)
+    kodlar = list(vardiyalar["vardiya_kodu"][:7])
+    uretim = pd.DataFrame({"vardiya_kodu": kodlar, "pres_cikis_kg": 100})
+    fire = pd.DataFrame({
+        "vardiya_kodu": kodlar * 2,
+        "sebep_id": [1] * 7 + [2] * 7,
+        "kusurlu_kg": [30, 50, 50, 50, 50, 50, 70]     # sebep 1
+                    + [50, 55, 45, 50, 50, 55, 45],    # sebep 2
+    })
+    return fire, uretim, vardiyalar
+
+
+def test_sebep_bazinda_her_sebep_ayri_hesaplanir():
+    fire, uretim, vardiyalar = sebep_testi_verisi()
+
+    sonuc = sebep_bazinda_laney_p(fire, uretim, vardiyalar)
+
+    assert len(sonuc) == 7 * 2
+    sebep1 = sonuc[sonuc["sebep_id"] == 1]
+    sebep2 = sonuc[sonuc["sebep_id"] == 2]
+    # Sebep 1: test_sinir_disi_tespiti ile aynı sayılar → ilk ve son vardiya dışarıda.
+    assert list(sebep1["sinir_disi"]) == [True, False, False, False, False, False, True]
+    # Sebep 2: z = 0, 1, −1, 0, 0, 1, −1 → MR ortalaması 7/6 → sınırlar 0,5 ± 0,155
+    sigma_z = (7 / 6) / 1.128
+    assert sebep2["ust_sinir"].iloc[0] == pytest.approx(0.5 + 3 * 0.05 * sigma_z)
+    assert not sebep2["sinir_disi"].any()
+
+
+def test_kaydi_olmayan_vardiya_sifir_sayilir():
+    fire, uretim, vardiyalar = sebep_testi_verisi()
+    # Sebep 2'nin 20260102-gece vardiyasındaki kaydını sil.
+    eksik = fire[~((fire["sebep_id"] == 2) & (fire["vardiya_kodu"] == "20260102-gece"))]
+
+    sonuc = sebep_bazinda_laney_p(eksik, uretim, vardiyalar)
+
+    sebep2 = sonuc[sonuc["sebep_id"] == 2].set_index("vardiya_kodu")
+    assert len(sebep2) == 7   # vardiya sonuçtan düşmedi
+    assert sebep2.loc["20260102-gece", "kusur_fire_orani"] == 0
