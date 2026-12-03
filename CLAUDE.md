@@ -76,28 +76,53 @@ Servis her çağrıda `vardiya_raporlari` tablosunda başarılı kaydı olmayan 
 
 ## Sentetik veri parametreleri
 
-Süreç yapısı:
-- 3 pres; normalde 2'si aktif, Nisan-Haziran yoğun döneminde günlerin bir kısmında 3'ü
-- Pres hattı 2 × 12 saat (08-20, 20-08), 3 ekip haftalık gece rotasyonu; molalar 60 dk/vardiya
-- Yüzey işlem tek vardiya (08-18); kayıtları gündüz vardiyasına bağlanır
-- Haftada 5 gün, 6 ay (Ocak-Haziran)
-- Rotalar: toz boya %50, toz boya + ahşap %10, eloksal %20, polisaj %5, ham %15
+Veri üreteci sabit bir seed kullanır; aynı veri seti her çalıştırmada birebir yeniden oluşur. `vardiya_raporlari` tablosu üretilmez, onu analiz servisi doldurur.
 
-Dağılımlar:
-- Kalıp değişim sayısı: Poisson, ortalama 4/vardiya
-- Kalıp değişim süresi: lognormal, medyan 30 dk
-- Arıza: vardiya başına olasılık %15, süre üstel (ortalama 45 dk); arızaların %10'u dış servis (ortalama 240 dk)
-- Malzeme bekleme: gamma(2, 5)
-- Performans oranı: üniform %80-95
-- Yapısal fire: kütüğün %12-18'i (üniform)
-- Toz boya kusur sebepleri: portakallanma, kabarcık, çapak, iğne deliği, çizik, renk tonu farkı, akma, yağ izi, yapışma testi başarısız, kalınlık 60-120 µm dışı
+### vardiyalar
+- Dönem: 1 Ocak – 30 Haziran 2026, yalnızca hafta içi (pazartesi-cuma).
+- Her gün 2 vardiya: gündüz (08-20) ve gece (20-08). Gece vardiyası başladığı günün tarihini taşır.
+- Ekip rotasyonu haftalıktır. ISO hafta numarası n için gece ekibi = [A, B, C][n mod 3], gündüz ekibi = [A, B, C][(n+1) mod 3]; kalan ekip izindedir.
 
-Kasıtlı örüntüler (analizde bulunmalı, README'de açıkça belirtilecek):
-- C ekibi gece vardiyasında arıza olasılığı 2 kat
-- Mart ayında toz boyada kabarcık oranı 2,5 kat
+### pres_calismalari
+- Her vardiyada P1 ve P2 çalışır. Nisan-Haziran yoğun döneminde vardiyaların %50'sinde P3 de çalışır.
+- Ürün ailesi her pres çalışması için eşit olasılıkla seçilir:
 
-Kaynaklar:
+| urun_ailesi | İdeal hız (kg/saat, net profil) |
+|---|---|
+| Kapı-pencere | 1100 |
+| Cephe | 1300 |
+| Küpeşte/hareketli cam | 900 |
+
+- Pres çıkışı: `pres_cikis_kg = ideal_hiz × 11 saat × kullanim_orani`
+  - 11 saat: 12 saatlik vardiyadan 60 dk mola düşülmüş süre.
+  - `kullanim_orani` üniform %55-80. Bu oran kalıp değişimi, arıza ve yavaş çalışma gibi bütün kayıpları tek bir sayıda toplar.
+- Kütük girişi: `kutuk_giris_kg = pres_cikis_kg / (1 − yapisal_fire_orani)`. `yapisal_fire_orani` üniform %12-18.
+- Yuvarlama: `pres_cikis_kg` ve `kutuk_giris_kg` 1 ondalık basamağa yuvarlanır. `yapisal_fire_kg` en son, ikisinin farkı olarak hesaplanır. Böylece kütle dengesi kısıtı yuvarlama yüzünden ihlal edilmez.
+
+### fire_kayitlari
+- Her vardiyada, `kusur_sebepleri` tablosundaki 23 sebebin her biri için bir kayıt üretilir.
+- `kusurlu_kg = vardiyanın toplam pres çıkışı × sebep oranı × rastgele çarpan`, 1 ondalık basamağa yuvarlanır.
+  - Sebep oranı: aşama oranı, o aşamadaki sebep sayısına eşit bölünür.
+  - Rastgele çarpan: üniform 0,5-1,5.
+- Aşama oranları (pres çıkışına göre, toplam %5):
+
+| Aşama | Oran |
+|---|---|
+| Pres | %0,8 |
+| Kesme | %0,5 |
+| Termik fırın | %0,3 |
+| Kimyasal ön işlem | %0,2 |
+| Toz boya | %2,0 |
+| Kürleme | %0,2 |
+| Ahşap desen | %0,1 |
+| Eloksal | %0,6 |
+| Polisaj | %0,1 |
+| Paketleme | %0,2 |
+
+### Kasıtlı örüntü (analizde bulunmalı, README'de açıkça belirtilecek)
+- Mart ayında toz boyada kabarcık oranı 2,5 kat.
+
+### Kaynaklar
 - Oberhausen, Zhu & Cooper (2022), Resources, Conservation & Recycling 179: baskı sonu kütüğün %5-15'i, kütükten profile verim %76-82 — https://par.nsf.gov/servlets/purl/10346838
 - Kalıp değişimi manuel sistemlerde 30-60 dk — https://mkaluprofile.com/aluminum-extrusion-machine/
-- 6063 yaşlandırma — https://aluminium-guide.com/6063-aluminum-tempers/
 - Boya red oranları — https://www.pcimag.com/articles/93797-when-good-parts-coat-bad-stripping-reject-components-to-salvage-profits

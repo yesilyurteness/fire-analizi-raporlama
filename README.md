@@ -49,6 +49,65 @@ flowchart TD
 6. **Rapor:** Sonuçlar grafikli, tek sayfalık bir PDF rapora dönüştürülür ve vardiyanın raporlandığı veritabanına kaydedilir.
 7. **Teslim:** n8n, PDF raporu kısa bir özet metniyle birlikte yöneticiye e-posta ile gönderir. Herhangi bir adımda hata oluşursa bildirim e-postası gönderilir.
 
+## Veri üretimi
+
+Sistem, bir ERP/MES sisteminin tutacağı yapıda kayıtlar içeren **sentetik bir veri seti** üzerinde çalışır. Veri seti Python ile üretilir ve sabit bir seed kullanıldığı için her çalıştırmada birebir aynı oluşur.
+
+### Dönem ve vardiya yapısı
+
+- **Dönem:** Ocak-Haziran 2026, yalnızca hafta içi günler.
+- **Vardiyalar:** Her gün iki vardiya vardır: gündüz (08-20) ve gece (20-08).
+- **Ekipler:** Üç ekip (A, B, C) haftalık rotasyonla çalışır. Her hafta bir ekip gündüzde, bir ekip gecede çalışır, üçüncü ekip izindedir.
+- **Presler:** Her vardiyada iki pres (P1, P2) çalışır. Nisan-Haziran yoğun döneminde vardiyaların yarısında üçüncü pres (P3) de devreye girer.
+
+### Pres çıkışı ve kütük girişi
+
+Her pres çalışmasına üç ürün ailesinden biri eşit olasılıkla atanır. Her ailenin bir ideal hızı vardır: Kapı-pencere 1100, Cephe 1300, Küpeşte/hareketli cam 900 kg/saat.
+
+    pres_cikis_kg  = ideal_hiz × 11 saat × kullanim_orani
+    kutuk_giris_kg = pres_cikis_kg / (1 − yapisal_fire_orani)
+    yapisal_fire_kg = kutuk_giris_kg − pres_cikis_kg
+
+- **11 saat:** 12 saatlik vardiyadan bir saatlik mola düşüldükten sonra kalan süre.
+- **Kullanım oranı (%55-80):** Kalıp değişimi, arıza ve yavaş çalışma gibi kayıpları tek bir oranda toplar.
+- **Yapısal fire oranı (%12-18):** Baskı sonu, baş ve son kesimler gibi sürecin doğası gereği oluşan kayıp.
+
+### Fire kayıtları
+
+Her vardiyada 23 kusur sebebinin her biri için bir fire kaydı üretilir:
+
+    kusurlu_kg = vardiyanın toplam pres çıkışı × sebep oranı × rastgele çarpan (0,5-1,5)
+
+Her aşamanın pres çıkışına göre bir fire oranı vardır. Bu oran, o aşamadaki sebepler arasında eşit paylaştırılır.
+
+| Aşama | Oran |
+|---|---|
+| Pres | %0,8 |
+| Kesme | %0,5 |
+| Termik fırın | %0,3 |
+| Kimyasal ön işlem | %0,2 |
+| Toz boya | %2,0 |
+| Kürleme | %0,2 |
+| Ahşap desen | %0,1 |
+| Eloksal | %0,6 |
+| Polisaj | %0,1 |
+| Paketleme | %0,2 |
+| **Toplam** | **%5,0** |
+
+### Dağılım
+
+Tüm rastgele değerler, belirli aralıklarda üniform dağılımdan çekilir. Aralıklar aşağıdaki sektör kaynaklarıyla tutarlı olacak şekilde seçilmiştir. Örneğin yapısal fire ve kusur firesi birlikte, kaynaklardaki %76-82'lik kütükten profile verim aralığına yakın bir verim verir.
+
+### Kasıtlı örüntü
+
+Veri setine bilerek bir örüntü eklenmiştir: **Mart ayında toz boyadaki kabarcık oranı normalin 2,5 katıdır.** Amaç, analiz yönteminin önceden bilinen bir sapmayı yakalayıp yakalamadığını test etmektir. Rapor bu artışı göstermiyorsa yöntemde bir sorun vardır.
+
+### Kaynaklar
+
+- Oberhausen, Zhu & Cooper (2022), *Resources, Conservation & Recycling* 179: baskı sonu fire kütüğün %5-15'i, kütükten profile verim %76-82. https://par.nsf.gov/servlets/purl/10346838
+- Kalıp değişimi manuel sistemlerde 30-60 dk. https://mkaluprofile.com/aluminum-extrusion-machine/
+- Toz boyada red oranları. https://www.pcimag.com/articles/93797-when-good-parts-coat-bad-stripping-reject-components-to-salvage-profits
+
 ## Kullanılan teknolojiler
 
 | Katman | Teknoloji | Neden |
