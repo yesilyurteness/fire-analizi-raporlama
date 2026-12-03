@@ -23,7 +23,7 @@ Ayrıntılı teknoloji kararları: https://claude.ai/artifact/Jkm3DnkwtCHgd3DKYx
 ```
 PostgreSQL (simüle ERP) → n8n (vardiya sonu tetikleyici) → FastAPI analiz servisi
   → SQLAlchemy ile veri okuma → pandas ile fire/randıman analizi → Laney p′ kontrol grafiği
-  → Plotly + Jinja2 + WeasyPrint ile PDF rapor → n8n → e-posta (SMTP)
+  → matplotlib (PNG) → Jinja2 (HTML) → WeasyPrint (PDF) rapor → n8n → e-posta (SMTP)
 ```
 
 - n8n analiz servisini **HTTP Request** düğümüyle çağırır (`/vardiya-raporu`). Execute Command kullanılmaz.
@@ -36,10 +36,29 @@ PostgreSQL (simüle ERP) → n8n (vardiya sonu tetikleyici) → FastAPI analiz s
 
 1. **Veritabanı:** PostgreSQL Docker'da; şema (`veritabani/01_sema.sql`) ve referans veriler.
 2. Sentetik veri üreteci (Python) ve veritabanına yükleme
-3. Python analiz modülü + pytest testleri + PDF rapor ← **şu an buradayız**
-4. FastAPI uç noktası (yerelde test)
+3. Python analiz modülü + pytest testleri + PDF rapor
+4. FastAPI uç noktası (yerelde test) ← **şu an buradayız** (henüz kod yazılmadı)
 5. Docker Compose'a `analiz` ve `n8n` servislerinin eklenmesi
 6. n8n akışı ve e-posta teslimi
+
+## Durum ve alınan kararlar
+
+1-3. adımlar tamamlandı. Kararlar ve gerekçeleri:
+
+- **Laney p′:** düz p-grafiği gerçek veride 54/258 yanlış alarm verdi, Laney p′ 0.
+- **Yalnızca geçmiş veri:** kontrol sınırları yalnızca raporlanan vardiya ve öncesiyle hesaplanır (rapor anında gelecek bilinmez); 20 vardiyadan kısa geçmişte alarm verilmez.
+- **Sebep bazında Laney p′:** Mart kabarcık artışı toplam oranda görünmüyor, sebep düzeyinde görünüyor.
+- **Grafikler matplotlib:** Plotly değil, çünkü PDF'te etkileşim yok ve Kaleido Chrome istiyor. Zincir: matplotlib → Jinja2 → WeasyPrint.
+- **Rapor düzeni:** en fazla 2 sayfa; bölümler çerçeveli ve sayfa arasında bölünmez; Pareto aşama bazında (sebep düzeyinde dağılım çok düz). Renkler `analiz/renkler.py`'de (IBCS yaklaşımı: renk yalnızca anlam taşıdığı yerde). Özet kutularında ok renkleri "iyi yön" mantığıyla. Font Inter, repoya gömülü (Windows ve Docker'da aynı görünüm).
+- **Yorumlar kurallarla üretilir** (`analiz/yorumlar.py`, LLM yok): yalnızca "ne oldu"yu söyler, neden tahmini yapmaz; her kural test edilir.
+- **Fazla fire merkez çizgiye göre:** kusurlu kg − merkez çizgi × pres çıkışı (üst sınıra göre hesap fazlayı küçük gösterir).
+
+## Sonraki adımlar için notlar
+
+- **4. adım FastAPI:** tek uç nokta `POST /vardiya-raporu`. `vardiya_raporlari`'nda `basarili` satırı olmayan en eski vardiyayı raporlar; sonucu `basarili`/`hata` olarak tabloya yazar. PDF'i cevap olarak döndürür (n8n ayrı konteynerde, servisin diskini göremez); vardiya kodu ve durum bandı özeti de cevapta olur (e-posta konusu için). Önce bilgisayarda uvicorn ile denenecek.
+- **5. adım Docker:** konteyner içinden veritabanı adresi `postgres:5432` olacak (şu an `motor_olustur` içinde `localhost:5433` sabit yazılı, değişecek). İmajda Pango kurulmalı; font zaten repoda.
+- **Windows geliştirme ortamı:** WeasyPrint için MSYS2 + Pango kurulu, `WEASYPRINT_DLL_DIRECTORIES` (`C:\msys64\mingw64\bin`) tanımlı. Testler: `python -m pytest`; örnek rapor: `python -m analiz.rapor 20260310-gunduz` (çıktı `raporlar/cikti/`).
+- **Ertelenen:** README güncellemesi proje sonunda tek seferde yapılacak: p-kontrol → Laney p′, Plotly → matplotlib, "Veri üretimi" bölümünün koda karşı kontrolü, örnek rapor görseli, "rapor nasıl okunur" bölümü. README'ye o zamana kadar dokunulmaz.
 
 ## Veritabanı şeması
 
