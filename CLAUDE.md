@@ -4,7 +4,7 @@ Bu dosya, bu repoda çalışırken Claude Code'un uyması gereken bağlamı ve k
 
 ## Proje
 
-Alüminyum ekstrüzyon tesisi için otomatik fire analizi ve vardiya raporlama sistemi. Her vardiya sonunda üretim ve fire kayıtları veritabanından okunur, randıman ve fire analizi yapılır, p-kontrol grafiğiyle normal dışı vardiyalar işaretlenir, tek sayfalık PDF rapor üretilip yöneticiye e-postayla gönderilir. Veri seti sentetiktir ve bir ERP/MES sistemini simüle eder.
+Alüminyum ekstrüzyon tesisi için otomatik fire analizi ve vardiya raporlama sistemi. Her vardiya sonunda üretim ve fire kayıtları veritabanından okunur, randıman ve fire analizi yapılır, Laney p′ kontrol grafiğiyle normal dışı vardiyalar işaretlenir, tek sayfalık PDF rapor üretilip yöneticiye e-postayla gönderilir. Veri seti sentetiktir ve bir ERP/MES sistemini simüle eder.
 
 Ayrıntılı teknoloji kararları: https://claude.ai/artifact/Jkm3DnkwtCHgd3DKYx7smo
 
@@ -22,7 +22,7 @@ Ayrıntılı teknoloji kararları: https://claude.ai/artifact/Jkm3DnkwtCHgd3DKYx
 
 ```
 PostgreSQL (simüle ERP) → n8n (vardiya sonu tetikleyici) → FastAPI analiz servisi
-  → SQLAlchemy ile veri okuma → pandas ile fire/randıman analizi → p-kontrol grafiği
+  → SQLAlchemy ile veri okuma → pandas ile fire/randıman analizi → Laney p′ kontrol grafiği
   → Plotly + Jinja2 + WeasyPrint ile PDF rapor → n8n → e-posta (SMTP)
 ```
 
@@ -30,12 +30,13 @@ PostgreSQL (simüle ERP) → n8n (vardiya sonu tetikleyici) → FastAPI analiz s
 - Tüm servisler Docker Compose ile çalışır: `postgres`, `n8n`, `analiz`. Konteynerler arasında adres olarak servis adları kullanılır (`postgres:5432`, `analiz:8000`), `localhost` değil.
 - PostgreSQL bilgisayarda **5433** portuna bağlıdır (yerel bir PostgreSQL 5432'yi kullanıyor olabilir).
 - Veri okuma ayrı bir modülde durur; gerçek ERP'ye geçişte yalnızca o modül değişir.
+- Kontrol grafiği olarak Laney p′ kullanılır: vardiya başına alt grup binlerce kg olduğu için düz p-grafiğinin sınırları çok daralır; Laney p′ vardiyalar arası doğal dalgalanmayı hesaba katar.
 
 ## Geliştirme sırası
 
-1. **Veritabanı:** PostgreSQL Docker'da; şema (`veritabani/01_sema.sql`) ve referans veriler. ← **şu an buradayız**
+1. **Veritabanı:** PostgreSQL Docker'da; şema (`veritabani/01_sema.sql`) ve referans veriler.
 2. Sentetik veri üreteci (Python) ve veritabanına yükleme
-3. Python analiz modülü + pytest testleri + PDF rapor
+3. Python analiz modülü + pytest testleri + PDF rapor ← **şu an buradayız**
 4. FastAPI uç noktası (yerelde test)
 5. Docker Compose'a `analiz` ve `n8n` servislerinin eklenmesi
 6. n8n akışı ve e-posta teslimi

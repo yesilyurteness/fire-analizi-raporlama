@@ -1,0 +1,31 @@
+"""Vardiya bazında temel fire ve randıman oranları.
+
+Fonksiyonlar veritabanına bağlı değildir; pandas DataFrame alır ve döndürür.
+"""
+
+import pandas as pd
+
+
+def vardiya_oranlarini_hesapla(
+    pres_calismalari: pd.DataFrame,
+    fire_kayitlari: pd.DataFrame,
+) -> pd.DataFrame:
+    """Her vardiya için kg toplamlarını ve temel oranları hesaplar.
+
+    Bir vardiyada birden fazla pres varsa kg değerleri önce toplanır,
+    oranlar bu toplamlardan hesaplanır. Dönen tabloda her satır bir
+    vardiyadır; indeks vardiya_kodu'dur.
+    """
+    pres_toplamlari = pres_calismalari.groupby("vardiya_kodu")[
+        ["kutuk_giris_kg", "pres_cikis_kg", "yapisal_fire_kg"]
+    ].sum()
+    kusur_toplamlari = fire_kayitlari.groupby("vardiya_kodu")["kusurlu_kg"].sum()
+
+    sonuc = pres_toplamlari.join(kusur_toplamlari)
+    sonuc["kusurlu_kg"] = sonuc["kusurlu_kg"].fillna(0)  # fire kaydı olmayan vardiya
+
+    sonuc["saglam_urun_kg"] = sonuc["pres_cikis_kg"] - sonuc["kusurlu_kg"]
+    sonuc["yapisal_fire_orani"] = sonuc["yapisal_fire_kg"] / sonuc["kutuk_giris_kg"]
+    sonuc["kusur_fire_orani"] = sonuc["kusurlu_kg"] / sonuc["pres_cikis_kg"]
+    sonuc["randiman"] = sonuc["saglam_urun_kg"] / sonuc["kutuk_giris_kg"]
+    return sonuc

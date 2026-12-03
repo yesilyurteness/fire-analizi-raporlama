@@ -1,0 +1,52 @@
+"""Laney p′ kontrol grafiği hesabı.
+
+Vardiya başına alt grup binlerce kg olduğu için düz p-grafiğinin sınırları
+çok daralır. Laney p′, sınırları vardiyalar arası gerçek dalgalanmaya (σ_z)
+göre genişletir.
+"""
+
+import numpy as np
+import pandas as pd
+
+D2 = 1.128   # iki noktalı hareketli aralığı standart sapmaya çeviren sabit
+VARDIYA_SIRASI = {"gunduz": 0, "gece": 1}   # aynı gün içinde önce gündüz, sonra gece
+
+
+def laney_p_hesapla(veri: pd.DataFrame, vardiyalar: pd.DataFrame) -> pd.DataFrame:
+    """Her vardiya için merkez çizgiyi, kontrol sınırlarını ve sınır dışı bilgisini hesaplar.
+
+    veri: vardiya başına bir satır; vardiya_kodu, kusurlu_kg ve pres_cikis_kg
+          kolonları olan herhangi bir tablo (toplam kusur ya da tek bir sebep).
+    vardiyalar: vardiya_kodu, tarih ve vardiya_tipi kolonları.
+
+    Dönen tablo zaman sırasındadır.
+    """
+    # 1. Vardiyaları zaman sırasına diz: önce tarih, aynı gün içinde önce gündüz.
+    tablo = veri[["vardiya_kodu", "kusurlu_kg", "pres_cikis_kg"]].merge(
+        vardiyalar[["vardiya_kodu", "tarih", "vardiya_tipi"]], on="vardiya_kodu"
+    )
+    tablo["vardiya_sirasi"] = tablo["vardiya_tipi"].map(VARDIYA_SIRASI)
+    tablo = tablo.sort_values(["tarih", "vardiya_sirasi"]).reset_index(drop=True)
+
+    n = tablo["pres_cikis_kg"]
+    p = tablo["kusurlu_kg"] / n
+
+    # 2. Merkez çizgi: toplamlardan hesaplanan ortalama oran.
+    p_ortalama = tablo["kusurlu_kg"].sum() / n.sum()
+
+    # 3. Düz p-grafiğinin standart sapması (her vardiya için ayrı, n'ye bağlı).
+    sigma = np.sqrt(p_ortalama * (1 - p_ortalama) / n)
+
+    # 4-6. Vardiyalar arası dalgalanma: z değerlerinin hareketli aralığından σ_z.
+    z = (p - p_ortalama) / sigma
+    hareketli_aralik = z.diff().abs()   # ilk satır boş (NaN) kalır
+    sigma_z = hareketli_aralik.mean() / D2   # mean() boş değeri atlar
+
+    # 7-9. Sınırlar ve sınır dışı bilgisi.
+    sonuc = tablo[["vardiya_kodu", "tarih", "vardiya_tipi"]].copy()
+    sonuc["kusur_fire_orani"] = p
+    sonuc["merkez_cizgi"] = p_ortalama
+    sonuc["alt_sinir"] = (p_ortalama - 3 * sigma * sigma_z).clip(lower=0)
+    sonuc["ust_sinir"] = p_ortalama + 3 * sigma * sigma_z
+    sonuc["sinir_disi"] = (p > sonuc["ust_sinir"]) | (p < sonuc["alt_sinir"])
+    return sonuc
