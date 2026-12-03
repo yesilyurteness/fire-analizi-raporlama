@@ -12,6 +12,16 @@ D2 = 1.128   # iki noktalı hareketli aralığı standart sapmaya çeviren sabit
 VARDIYA_SIRASI = {"gunduz": 0, "gece": 1}   # aynı gün içinde önce gündüz, sonra gece
 
 
+def zaman_sirasina_diz(tablo: pd.DataFrame) -> pd.DataFrame:
+    """tarih ve vardiya_tipi kolonları olan bir tabloyu zaman sırasına dizer.
+
+    Önce tarihe, aynı gün içinde önce gündüz sonra gece olacak şekilde sıralar.
+    """
+    tablo = tablo.assign(vardiya_sirasi=tablo["vardiya_tipi"].map(VARDIYA_SIRASI))
+    tablo = tablo.sort_values(["tarih", "vardiya_sirasi"]).drop(columns="vardiya_sirasi")
+    return tablo.reset_index(drop=True)
+
+
 def laney_p_hesapla(veri: pd.DataFrame, vardiyalar: pd.DataFrame) -> pd.DataFrame:
     """Her vardiya için merkez çizgiyi, kontrol sınırlarını ve sınır dışı bilgisini hesaplar.
 
@@ -25,8 +35,7 @@ def laney_p_hesapla(veri: pd.DataFrame, vardiyalar: pd.DataFrame) -> pd.DataFram
     tablo = veri[["vardiya_kodu", "kusurlu_kg", "pres_cikis_kg"]].merge(
         vardiyalar[["vardiya_kodu", "tarih", "vardiya_tipi"]], on="vardiya_kodu"
     )
-    tablo["vardiya_sirasi"] = tablo["vardiya_tipi"].map(VARDIYA_SIRASI)
-    tablo = tablo.sort_values(["tarih", "vardiya_sirasi"]).reset_index(drop=True)
+    tablo = zaman_sirasina_diz(tablo)
 
     n = tablo["pres_cikis_kg"]
     p = tablo["kusurlu_kg"] / n

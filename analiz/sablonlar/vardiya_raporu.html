@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Vardiya Fire Raporu – {{ vardiya_kodu }}</title>
+<style>
+  @page { size: A4; margin: 14mm 15mm; }
+  body { font-family: "Segoe UI", "DejaVu Sans", Arial, sans-serif; color: #191919; font-size: 10pt; margin: 0; }
+
+  header { border-bottom: 1px solid #c2c2c2; padding-bottom: 6pt; margin-bottom: 10pt; }
+  h1 { font-size: 16pt; margin: 0 0 2pt 0; }
+  .alt-baslik { color: #666666; }
+  .olusturma { float: right; color: #666666; font-size: 8pt; margin-top: 4pt; }
+
+  .kutular { display: flex; gap: 6pt; margin-bottom: 4pt; }
+  .kutu { flex: 1; border: 1px solid #e7e7e7; border-radius: 4pt; padding: 6pt 8pt; }
+  .kutu .etiket { color: #666666; font-size: 8pt; }
+  .kutu .deger { font-size: 14pt; font-weight: 600; }
+  .kutu .ek { color: #666666; font-size: 8pt; white-space: nowrap; }
+
+  h2 { font-size: 11pt; margin: 12pt 0 4pt 0; }
+  table { width: 100%; border-collapse: collapse; font-size: 9pt; }
+  th { text-align: left; color: #666666; font-weight: 600; border-bottom: 1px solid #c2c2c2; padding: 3pt 4pt; }
+  td { border-bottom: 1px solid #e7e7e7; padding: 3pt 4pt; }
+  .sayi { text-align: right; font-variant-numeric: tabular-nums; }
+
+  .alarm { color: #dc3c3d; font-weight: 600; }
+  .bilgi { color: #666666; }
+  .aciklama { color: #666666; font-size: 8pt; margin-top: 2pt; }
+  img { width: 100%; }
+</style>
+</head>
+<body>
+
+<header>
+  <span class="olusturma">Oluşturma: {{ olusturma_zamani }}</span>
+  <h1>Vardiya Fire Raporu</h1>
+  <div class="alt-baslik">{{ tarih_metni }} · {{ vardiya_adi }} vardiyası · Ekip {{ ekip }}</div>
+</header>
+
+<div class="kutular">
+  <div class="kutu">
+    <div class="etiket">Kütük girişi</div>
+    <div class="deger">{{ kutuk_giris_kg | kg }}</div>
+    <div class="ek">Sağlam: {{ saglam_urun_kg | kg }}</div>
+  </div>
+  <div class="kutu">
+    <div class="etiket">Randıman</div>
+    <div class="deger">{{ randiman | yuzde }}</div>
+    <div class="ek">sağlam ürün / kütük</div>
+  </div>
+  <div class="kutu">
+    <div class="etiket">Yapısal fire oranı</div>
+    <div class="deger">{{ yapisal_fire_orani | yuzde }}</div>
+    <div class="ek">kütüğe göre</div>
+  </div>
+  <div class="kutu">
+    <div class="etiket">Kusur fire oranı</div>
+    <div class="deger">{{ kusur_fire_orani | yuzde(2) }}</div>
+    <div class="ek">
+      {% if toplam_sinir_disi %}<span class="alarm">▲ Sınır dışı</span>{% else %}pres çıkışına göre{% endif %}
+    </div>
+  </div>
+  <div class="kutu">
+    <div class="etiket">Alarm sayısı</div>
+    <div class="deger">{% if yeterli_gecmis %}{{ alarm_sayisi }}{% else %}–{% endif %}</div>
+    <div class="ek">oran + sebepler</div>
+  </div>
+</div>
+
+<h2>Alarm veren sebepler</h2>
+{% if not yeterli_gecmis %}
+  <p class="bilgi">Kontrol sınırları için yeterli geçmiş yok.</p>
+{% else %}
+  {% if toplam_sinir_disi %}
+    <p class="alarm">▲ Toplam kusur fire oranı kontrol sınırlarının dışında.</p>
+  {% endif %}
+  {% if alarmlar %}
+  <table>
+    <tr><th>Aşama</th><th>Sebep</th><th class="sayi">Oran</th><th class="sayi">Kontrol sınırları</th><th>Durum</th></tr>
+    {% for a in alarmlar %}
+    <tr>
+      <td>{{ a.asama }}</td>
+      <td>{{ a.sebep_adi }}</td>
+      <td class="sayi">{{ a.kusur_fire_orani | yuzde(3) }}</td>
+      <td class="sayi">{{ a.alt_sinir | yuzde(3) }} – {{ a.ust_sinir | yuzde(3) }}</td>
+      <td class="alarm">{% if a.kusur_fire_orani > a.ust_sinir %}▲ Üst sınırın üstünde{% else %}▼ Alt sınırın altında{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% else %}
+    <p class="bilgi">Bu vardiyada sebep bazında alarm yok.</p>
+  {% endif %}
+{% endif %}
+
+<h2>Kusur fire oranı – Laney p′ kontrol grafiği (son {{ grafik_vardiya_sayisi }} vardiya)</h2>
+{% if kontrol_grafigi %}
+  <img src="data:image/png;base64,{{ kontrol_grafigi }}" alt="Kusur fire oranı kontrol grafiği">
+  <div class="aciklama">Mavi çizgi: vardiyanın kusur fire oranı · düz gri çizgi: merkez çizgi · kesikli çizgiler: kontrol sınırları · kırmızı nokta: sınır dışı · halka: bu vardiya. Sınırlar yalnızca bu vardiya ve önceki vardiyalarla hesaplanmıştır.</div>
+{% else %}
+  <p class="bilgi">Kontrol sınırları için yeterli geçmiş yok.</p>
+{% endif %}
+
+<h2>Bu vardiyada en çok fire veren sebepler</h2>
+{% if sebep_grafigi %}
+  <img src="data:image/png;base64,{{ sebep_grafigi }}" alt="En çok fire veren sebepler">
+  <div class="aciklama">Kırmızı çubuk: bu vardiyada alarm veren sebep.</div>
+{% else %}
+  <p class="bilgi">Bu vardiyada fire kaydı yok.</p>
+{% endif %}
+
+</body>
+</html>

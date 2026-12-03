@@ -30,8 +30,8 @@ def motor_olustur() -> Engine:
 
 
 def vardiyalari_oku(motor: Engine) -> pd.DataFrame:
-    """Vardiyaların kodunu, tarihini ve tipini okur (zaman sırasına dizmek için)."""
-    return pd.read_sql("select vardiya_kodu, tarih, vardiya_tipi from vardiyalar", motor)
+    """Vardiyaların kodunu, tarihini, tipini ve ekibini okur."""
+    return pd.read_sql("select vardiya_kodu, tarih, vardiya_tipi, ekip from vardiyalar", motor)
 
 
 def kusur_sebeplerini_oku(motor: Engine) -> pd.DataFrame:

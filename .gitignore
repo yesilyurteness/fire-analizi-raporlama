@@ -11,7 +11,7 @@ __pycache__/
 .ipynb_checkpoints/
 
 # Üretilen raporlar
-reports/output/
+raporlar/cikti/
 
 # Editör ve işletim sistemi
 .vscode/

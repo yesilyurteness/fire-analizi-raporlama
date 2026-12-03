@@ -4,3 +4,6 @@ SQLAlchemy>=2.0
 psycopg[binary]>=3.2
 python-dotenv>=1.0
 pytest>=8.0
+matplotlib>=3.9
+Jinja2>=3.1
+weasyprint>=63
