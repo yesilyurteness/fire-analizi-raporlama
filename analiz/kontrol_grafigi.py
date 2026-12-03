@@ -52,7 +52,8 @@ def laney_p_hesapla(veri: pd.DataFrame, vardiyalar: pd.DataFrame) -> pd.DataFram
     sigma_z = hareketli_aralik.mean() / D2   # mean() boş değeri atlar
 
     # 7-9. Sınırlar ve sınır dışı bilgisi.
-    sonuc = tablo[["vardiya_kodu", "tarih", "vardiya_tipi"]].copy()
+    # kusurlu_kg ve pres_cikis_kg de döner: yorumlar ortalamaları toplamlardan hesaplar.
+    sonuc = tablo[["vardiya_kodu", "tarih", "vardiya_tipi", "kusurlu_kg", "pres_cikis_kg"]].copy()
     sonuc["kusur_fire_orani"] = p
     sonuc["merkez_cizgi"] = p_ortalama
     sonuc["alt_sinir"] = (p_ortalama - 3 * sigma * sigma_z).clip(lower=0)

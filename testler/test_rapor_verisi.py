@@ -1,0 +1,211 @@
+"""analiz.rapor_verisi modülünün testleri. Veritabanı gerektirmez."""
+
+import pandas as pd
+import pytest
+
+from analiz.rapor_verisi import (
+    durum_bandi_olustur, ok_rengi, pareto_hesapla, rapor_verisi_hazirla, yon_belirle,
+)
+from testler.ornek_veri import DUZENLI, SICRAMALI, ornek_veri
+
+
+def rapor(sira, sebep_degerleri=None, gun_sayisi=11):
+    """Örnek veride sıradaki (0'dan başlayan) vardiyanın rapor verisini hazırlar."""
+    kodlar, *tablolar = ornek_veri(sebep_degerleri, gun_sayisi)
+    return rapor_verisi_hazirla(kodlar[sira], *tablolar)
+
+
+def kutu(veri, etiket):
+    return next(k for k in veri["kutular"] if k["etiket"] == etiket)
+
+
+# --- Özet kutuları -----------------------------------------------------------------
+
+def test_ozet_degerler_ve_ilk_vardiyada_ortalama_yok():
+    veri = rapor(0)   # kusurlu = 30 + 20 = 50
+
+    assert veri["tarih_metni"] == "1 Ocak 2026"
+    assert kutu(veri, "Randıman")["deger"] == pytest.approx(0.80)            # (850 − 50) / 1000
+    assert kutu(veri, "Yapısal fire oranı")["deger"] == pytest.approx(0.15)
+    assert kutu(veri, "Kusur fire oranı")["deger"] == pytest.approx(50 / 850)
+    assert kutu(veri, "Randıman")["ortalama"] is None
+    assert kutu(veri, "Randıman")["yon"] is None
+
+
+def test_onceki_ortalama_vardiyanin_kendisini_icermez():
+    veri = rapor(21)   # bu vardiya: 80 + 24 = 104 kg; önceki 21 vardiya: 670 + 460 = 1130 kg
+
+    kusur = kutu(veri, "Kusur fire oranı")
+    assert kusur["deger"] == pytest.approx(104 / 850)
+    assert kusur["ortalama"] == pytest.approx(1130 / (21 * 850))
+    assert kusur["yon"] == "▲"
+
+    randiman = kutu(veri, "Randıman")
+    assert randiman["ortalama"] == pytest.approx((21 * 850 - 1130) / (21 * 1000))
+    assert randiman["yon"] == "▼"
+
+    assert kutu(veri, "Kütük girişi")["yon"] == "≈"   # her vardiyada 1000 kg
+
+
+def test_onceki_ortalama_en_fazla_30_vardiya():
+    # 40 vardiya: ilk 9'unda sebep 1 = 100 kg, sonra 30 kg. Son vardiyanın önceki
+    # 30 vardiyası (9-38) yalnızca 30 kg'lık vardiyalardır.
+    degerler = {1: [100] * 9 + [30] * 31, 2: [20] * 40}
+    veri = rapor(39, degerler, gun_sayisi=20)
+
+    assert kutu(veri, "Kusur fire oranı")["ortalama"] == pytest.approx(50 / 850)
+
+
+def test_yon_belirle():
+    assert yon_belirle(None, 0.0005) is None
+    assert yon_belirle(0.0004, 0.0005) == "≈"
+    assert yon_belirle(0.001, 0.0005) == "▲"
+    assert yon_belirle(-0.001, 0.0005) == "▼"
+
+
+def test_ok_rengi_iyi_yon():
+    # Randıman: artış iyi.
+    assert ok_rengi("▲", "yukari") == "iyi"
+    assert ok_rengi("▼", "yukari") == "kritik"
+    # Fire oranları: azalış iyi.
+    assert ok_rengi("▲", "asagi") == "kritik"
+    assert ok_rengi("▼", "asagi") == "iyi"
+    # Nötr gösterge, "≈" ve karşılaştırma yok: gri.
+    assert ok_rengi("▲", None) == "yardimci"
+    assert ok_rengi("≈", "asagi") == "yardimci"
+    assert ok_rengi(None, "yukari") == "yardimci"
+
+
+def test_kutularda_ok_renkleri():
+    veri = rapor(21)   # kusur fire arttı, randıman düştü, kütük girişi aynı
+
+    assert kutu(veri, "Kusur fire oranı")["ok_rengi"] == "kritik"
+    assert kutu(veri, "Randıman")["ok_rengi"] == "kritik"
+    assert kutu(veri, "Kütük girişi")["ok_rengi"] == "yardimci"
+
+
+# --- Alarmlar ----------------------------------------------------------------------
+
+def test_yetersiz_gecmiste_alarm_hesaplanmaz():
+    veri = rapor(18)   # 19 vardiyalık geçmiş < 20
+
+    assert veri["yeterli_gecmis"] is False
+    assert veri["alarmlar"] == []
+    assert veri["kontrol_tablosu"] is None
+    assert veri["durum"]["seviye"] == "bilgi"
+    assert veri["alarm_ozeti"] == "yeterli geçmiş yok"
+
+
+def test_gelecek_veri_kullanilmaz():
+    kodlar = ornek_veri()[0]
+    veri = rapor(20)   # 21 vardiyalık geçmiş; sıçrama bir sonraki vardiyada
+
+    tablo = veri["kontrol_tablosu"]
+    assert len(tablo) == 21
+    assert tablo["vardiya_kodu"].iloc[-1] == kodlar[20]
+    assert veri["alarm_sayisi"] == 0
+    assert veri["durum"]["seviye"] == "iyi"
+    assert veri["alarm_ozeti"] == "kontrol dışı gösterge yok"
+
+
+def test_sicrama_alarm_ve_fazla_fire():
+    veri = rapor(21)   # sebep 1 = 80 kg
+
+    assert [a["sebep_adi"] for a in veri["alarmlar"]] == ["kabarcık"]
+    assert veri["toplam_sinir_disi"] is True        # 80 + 24 = 104 kg toplamda da dışarıda
+    assert veri["alarm_sayisi"] == 2
+    assert veri["durum"]["seviye"] == "kritik"
+    assert veri["alarm_ozeti"] == "toplam fire + 1 sebep kontrol dışı"
+    # Merkez çizgi = Σ kusurlu / Σ n = 750 / (22 · 850) → beklenen = 850 · merkez = 750 / 22
+    assert veri["alarmlar"][0]["fazla_fire_kg"] == pytest.approx(80 - 750 / 22)   # ≈ 45,9 kg
+    # Yorumlar rapora bağlı: toplam grafiğin ve sebep grafiğinin altında.
+    assert veri["toplam_yorumu"].startswith("Bu vardiyanın kusur fire oranı (%12,24) üst sınırın")
+    assert veri["alarmlar"][0]["yorum"].startswith("Bu vardiyada sınır dışı, son 10 vardiyadaki ilk alarm")
+    # Pareto'da alarm, aşamanın etiketine not olarak düşer.
+    assert veri["pareto"]["alarm_notu"].tolist() == ["(alarm: kabarcık)", ""]
+
+
+def test_son_10_vardiyadaki_alarm_sayisi():
+    iki_sicrama = [30, 34] * 9 + [30, 80, 30, 80]   # 19. ve 21. sıradaki vardiyalarda sıçrama
+    veri = rapor(21, {1: iki_sicrama, 2: DUZENLI})
+
+    assert veri["alarmlar"][0]["son_alarm_sayisi"] == 2
+    assert veri["durum"]["metin"].endswith("kabarcık kontrol dışı, son 10 vardiyada 2. kez.")
+
+
+def test_en_fazla_uc_sebep_grafigi():
+    veri = rapor(21, {1: SICRAMALI, 2: DUZENLI, 3: SICRAMALI, 4: SICRAMALI, 5: SICRAMALI})
+
+    assert len(veri["alarmlar"]) == 4
+    assert len(veri["sebep_grafikleri"]) == 3
+    assert veri["grafiksiz_alarm_sayisi"] == 1
+    assert veri["alarm_ozeti"] == "toplam fire + 4 sebep kontrol dışı"
+
+
+# --- Durum bandı (kurallar) --------------------------------------------------------
+
+NORMAL_TOPLAM = {"kusur_fire_orani": 0.05, "alt_sinir": 0.04, "ust_sinir": 0.06, "sinir_disi": False}
+
+
+def alarm(asama, sebep_adi, son_alarm_sayisi=1):
+    return {"asama": asama, "sebep_adi": sebep_adi, "son_alarm_sayisi": son_alarm_sayisi}
+
+
+def test_durum_iyi():
+    durum = durum_bandi_olustur(True, NORMAL_TOPLAM, [])
+    assert durum["seviye"] == "iyi"
+    assert durum["simge"] == "✓"
+    assert durum["metin"] == "Toplam fire ve bütün sebepler kontrol sınırları içinde."
+
+
+def test_durum_dikkat_tek_sebep():
+    durum = durum_bandi_olustur(True, NORMAL_TOPLAM, [alarm("Toz boya", "kabarcık", 4)])
+    assert durum["seviye"] == "dikkat"
+    assert durum["simge"] == "▲"
+    assert durum["metin"] == "Toplam fire normal; Toz boya – kabarcık kontrol dışı, son 10 vardiyada 4. kez."
+
+
+def test_durum_dikkat_ilk_kez():
+    durum = durum_bandi_olustur(True, NORMAL_TOPLAM, [alarm("Toz boya", "kabarcık", 1)])
+    assert durum["metin"].endswith("son 10 vardiyada ilk kez.")
+
+
+def test_durum_dikkat_uc_sebep():
+    alarmlar = [alarm("Toz boya", "kabarcık"), alarm("Pres", "kalıp izi"), alarm("Kesme", "boy hatası")]
+    durum = durum_bandi_olustur(True, NORMAL_TOPLAM, alarmlar)
+    assert durum["metin"] == ("Toplam fire normal; Toz boya – kabarcık, Pres – kalıp izi "
+                              "ve 1 sebep daha kontrol dışı.")
+
+
+def test_durum_kritik():
+    toplam = {"kusur_fire_orani": 0.062, "alt_sinir": 0.04, "ust_sinir": 0.06, "sinir_disi": True}
+    durum = durum_bandi_olustur(True, toplam, [])
+    assert durum["seviye"] == "kritik"
+    assert durum["simge"] == "●"
+    assert durum["metin"] == "Toplam kusur fire oranı kontrol dışı (%6,20; üst sınır %6,00)."
+
+
+# --- Pareto (aşama bazında) ------------------------------------------------------------
+
+def test_pareto_asamalara_toplar_ve_dizer():
+    # Toz boya: 10 + 6 = 16 · Pres: 3 + 1 = 4 · Kesme: 5 → toplam 25 kg.
+    sebep_kg = pd.DataFrame({
+        "asama": ["Pres", "Toz boya", "Kesme", "Toz boya", "Pres"],
+        "sebep_adi": ["kalıp izi", "kabarcık", "boy hatası", "toz akması", "boyut dışı"],
+        "kusurlu_kg": [3, 10, 5, 6, 1],
+    })
+    alarmlar = [alarm("Toz boya", "kabarcık"), alarm("Toz boya", "toz akması")]
+
+    pareto = pareto_hesapla(sebep_kg, alarmlar)
+
+    assert pareto["asama"].tolist() == ["Toz boya", "Kesme", "Pres"]
+    assert pareto["kusurlu_kg"].tolist() == [16, 5, 4]
+    assert pareto["pay"].tolist() == pytest.approx([0.64, 0.20, 0.16])
+    assert pareto["kumulatif_pay"].tolist() == pytest.approx([0.64, 0.84, 1.0])
+    # Çubuk rengi değişmez; alarm yalnızca aşama etiketine not olarak eklenir.
+    assert pareto["alarm_notu"].tolist() == ["(alarm: kabarcık, toz akması)", "", ""]
+
+
+def test_pareto_bos():
+    bos = pd.DataFrame(columns=["sebep_id", "asama", "sebep_adi", "kusurlu_kg"])
+    assert pareto_hesapla(bos, []).empty
