@@ -54,11 +54,14 @@ def kontrol_grafigi_ciz(
     basamak: int = 1,
     etiket_araligi: int = 5,
     yazi_boyutu: float = 8,
+    sinirlar: bool = True,
 ) -> str:
     """Son vardiyaların oranını Laney p′ kontrol bandıyla çizer.
 
     Aynı fonksiyon büyük toplam grafiğini ve sebep grafiklerini çizer;
     boyut, eksen ondalığı ve etiket aralığı parametredir.
+    sinirlar=False: geçmiş kısayken yalnızca oran çizgisi ve "bu vardiya" halkası
+    çizilir; bant, merkez çizgi ve sınır dışı noktalar çizilmez.
     """
     tablo = kontrol_tablosu.reset_index(drop=True)
     x = list(range(len(tablo)))
@@ -66,33 +69,38 @@ def kontrol_grafigi_ciz(
 
     sekil, eksen = plt.subplots(figsize=(genislik, yukseklik))
 
-    # Kontrol bandı: iki sınır arasındaki alan. Sınırlar n'ye göre değiştiği için basamaklı.
-    eksen.fill_between(x, tablo["alt_sinir"] * 100, tablo["ust_sinir"] * 100,
-                       step="mid", color=RENKLER["bant"], linewidth=0)
-    eksen.plot(x, tablo["merkez_cizgi"] * 100, color=RENKLER["yardimci"], linewidth=1)
+    if sinirlar:
+        # Kontrol bandı: iki sınır arasındaki alan. Sınırlar n'ye göre değiştiği için basamaklı.
+        eksen.fill_between(x, tablo["alt_sinir"] * 100, tablo["ust_sinir"] * 100,
+                           step="mid", color=RENKLER["bant"], linewidth=0)
+        eksen.plot(x, tablo["merkez_cizgi"] * 100, color=RENKLER["yardimci"], linewidth=1)
     eksen.plot(x, tablo["kusur_fire_orani"] * 100, color=RENKLER["ana_veri"], linewidth=1.8,
                marker="o", markersize=3.5)
 
     # Sınır dışı noktalar (kritik) ve raporlanan vardiya (vurgu halkası).
-    disarida = tablo[tablo["sinir_disi"]]
-    eksen.scatter(disarida.index, disarida["kusur_fire_orani"] * 100,
-                  color=RENKLER["kritik"], s=40, zorder=3)
+    if sinirlar:
+        disarida = tablo[tablo["sinir_disi"]]
+        eksen.scatter(disarida.index, disarida["kusur_fire_orani"] * 100,
+                      color=RENKLER["kritik"], s=40, zorder=3)
     eksen.scatter([son], [tablo["kusur_fire_orani"].iloc[-1] * 100], s=140,
                   facecolors="none", edgecolors=RENKLER["vurgu"], linewidths=1.8, zorder=4)
 
     # Bant kenarlarının ve merkez çizginin adları sağ uca doğrudan yazılır.
     bosluk = 6 / genislik
-    for kolon, ad in [("ust_sinir", "Üst sınır"), ("merkez_cizgi", "Merkez"),
-                      ("alt_sinir", "Alt sınır")]:
-        eksen.text(son + bosluk, tablo[kolon].iloc[-1] * 100, ad,
-                   va="center", fontsize=yazi_boyutu, color=RENKLER["metin"])
+    if sinirlar:
+        for kolon, ad in [("ust_sinir", "Üst sınır"), ("merkez_cizgi", "Merkez"),
+                          ("alt_sinir", "Alt sınır")]:
+            eksen.text(son + bosluk, tablo[kolon].iloc[-1] * 100, ad,
+                       va="center", fontsize=yazi_boyutu, color=RENKLER["metin"])
 
     # X ekseni: son vardiyadan geriye doğru her etiket_araligi vardiyada bir.
     etiketler = [f"{t:%d.%m}\n{VARDIYA_ADLARI[tip]}"
                  for t, tip in zip(tablo["tarih"], tablo["vardiya_tipi"])]
     adimlar = list(range(son, -1, -etiket_araligi))[::-1]
     eksen.set_xticks(adimlar, [etiketler[i] for i in adimlar])
-    eksen.set_xlim(-0.5, son + bosluk + 4 * yazi_boyutu / genislik)
+    # Sağdaki pay sınır yazıları için; sınırsız grafikte gerekmez.
+    sag_pay = bosluk + 4 * yazi_boyutu / genislik if sinirlar else 0.5
+    eksen.set_xlim(-0.5, son + sag_pay)
     eksen.yaxis.set_major_formatter(FuncFormatter(lambda v, _: yuzde(v / 100, basamak)))
     _eksenleri_sadelestir(eksen, yazi_boyutu)
     return _png_base64(sekil)

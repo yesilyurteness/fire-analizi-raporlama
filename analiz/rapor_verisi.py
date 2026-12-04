@@ -10,7 +10,8 @@ from analiz.bicim import VARDIYA_ADLARI, tarih_metni, yuzde
 from analiz.kontrol_grafigi import laney_p_hesapla, sebep_bazinda_laney_p, zaman_sirasina_diz
 from analiz.oranlar import vardiya_oranlarini_hesapla
 from analiz.yorumlar import (
-    SON_VARDIYA_SAYISI, alarm_ozeti, pareto_yorumu, sebep_yorumu, toplam_yorumu,
+    SON_VARDIYA_SAYISI, alarm_ozeti, pareto_yorumu, sebep_yorumu, sinirsiz_toplam_yorumu,
+    toplam_yorumu,
 )
 
 EN_AZ_GECMIS = 20                 # sınır hesabı için en az vardiya (raporlanan dahil)
@@ -249,6 +250,14 @@ def rapor_verisi_hazirla(
             })
         alarmlar.sort(key=lambda a: a["fazla_fire_kg"], reverse=True)
         veri["alarmlar"] = alarmlar
+    else:
+        # Sınırlar güvenilir değil: yalnızca eldeki vardiyaların oranı (sınır kolonları yok).
+        oran = oranlar["kusur_fire_orani"].rename_axis("vardiya_kodu").reset_index()
+        veri["kontrol_tablosu"] = (
+            gecmis[["vardiya_kodu", "tarih", "vardiya_tipi"]].merge(oran, on="vardiya_kodu")
+            .tail(GRAFIK_VARDIYA_SAYISI)   # gecmis zaman sırasında; merge sırayı korur
+        )
+        veri["toplam_yorumu"] = sinirsiz_toplam_yorumu(len(gecmis), EN_AZ_GECMIS)
 
     veri["sebep_grafikleri"] = veri["alarmlar"][:EN_FAZLA_SEBEP_GRAFIGI]
     veri["grafiksiz_alarm_sayisi"] = len(veri["alarmlar"]) - len(veri["sebep_grafikleri"])

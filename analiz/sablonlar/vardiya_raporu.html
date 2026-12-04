@@ -128,14 +128,17 @@
 </section>
 
 <section>
-<h2>Kusur fire oranı – Laney p′ kontrol grafiği (son {{ grafik_vardiya_sayisi }} vardiya)</h2>
-{% if grafikler.toplam %}
+{% if yeterli_gecmis %}
+  <h2>Kusur fire oranı – Laney p′ kontrol grafiği (son {{ grafik_vardiya_sayisi }} vardiya)</h2>
   <img src="data:image/png;base64,{{ grafikler.toplam }}" alt="Kusur fire oranı kontrol grafiği">
   <div class="aciklama">Koyu çizgi: vardiyanın oranı · gri bant: kontrol sınırları arası · ince gri çizgi: merkez · kırmızı nokta: sınır dışı · halka: bu vardiya.</div>
-  <div class="yorum">{{ toplam_yorumu }}</div>
 {% else %}
-  <p class="bilgi">Kontrol sınırları için yeterli geçmiş yok.</p>
+  {# Geçmiş kısa: sınırsız grafik; "kontrol grafiği" başlığı yanıltıcı olurdu. #}
+  <h2>Kusur fire oranı (eldeki {{ kontrol_tablosu | length }} vardiya)</h2>
+  <img src="data:image/png;base64,{{ grafikler.toplam }}" alt="Kusur fire oranı grafiği">
+  <div class="aciklama">Koyu çizgi: vardiyanın oranı · halka: bu vardiya.</div>
 {% endif %}
+  <div class="yorum">{{ toplam_yorumu }}</div>
 </section>
 
 {% for a in sebep_grafikleri %}

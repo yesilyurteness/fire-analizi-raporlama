@@ -4,7 +4,9 @@ from datetime import date
 
 import pandas as pd
 
-from analiz.yorumlar import alarm_ozeti, pareto_yorumu, sebep_yorumu, toplam_yorumu
+from analiz.yorumlar import (
+    alarm_ozeti, pareto_yorumu, sebep_yorumu, sinirsiz_toplam_yorumu, toplam_yorumu,
+)
 
 
 def kontrol_tablosu(kusurlu, sinir_disi=None, alt=0.0, ust=1.0):
@@ -36,6 +38,12 @@ def test_alarm_ozeti():
 
 
 # --- Toplam grafik -------------------------------------------------------------------
+
+def test_sinirsiz_toplam_yorumu():
+    assert sinirsiz_toplam_yorumu(3, 20) == (
+        "Kontrol sınırları 20 vardiyalık geçmiş oluştuktan sonra hesaplanacak (şu an: 3 vardiya)."
+    )
+
 
 def test_toplam_sinir_icinde_ve_yukselen():
     # Önceki 20 vardiya %5, son 10 vardiya %6.

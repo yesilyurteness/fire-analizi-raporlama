@@ -37,13 +37,13 @@ PostgreSQL (simüle ERP) → n8n (vardiya sonu tetikleyici) → FastAPI analiz s
 1. **Veritabanı:** PostgreSQL Docker'da; şema (`veritabani/01_sema.sql`) ve referans veriler.
 2. Sentetik veri üreteci (Python) ve veritabanına yükleme
 3. Python analiz modülü + pytest testleri + PDF rapor
-4. FastAPI uç noktası (yerelde test) ← **şu an buradayız** (henüz kod yazılmadı)
-5. Docker Compose'a `analiz` ve `n8n` servislerinin eklenmesi
+4. FastAPI uç noktası (yerelde test)
+5. Docker Compose'a `analiz` ve `n8n` servislerinin eklenmesi ← **şu an buradayız**
 6. n8n akışı ve e-posta teslimi
 
 ## Durum ve alınan kararlar
 
-1-3. adımlar tamamlandı. Kararlar ve gerekçeleri:
+1-4. adımlar tamamlandı. Kararlar ve gerekçeleri:
 
 - **Laney p′:** düz p-grafiği gerçek veride 54/258 yanlış alarm verdi, Laney p′ 0.
 - **Yalnızca geçmiş veri:** kontrol sınırları yalnızca raporlanan vardiya ve öncesiyle hesaplanır (rapor anında gelecek bilinmez); 20 vardiyadan kısa geçmişte alarm verilmez.
@@ -52,13 +52,19 @@ PostgreSQL (simüle ERP) → n8n (vardiya sonu tetikleyici) → FastAPI analiz s
 - **Rapor düzeni:** en fazla 2 sayfa; bölümler çerçeveli ve sayfa arasında bölünmez; Pareto aşama bazında (sebep düzeyinde dağılım çok düz). Renkler `analiz/renkler.py`'de (IBCS yaklaşımı: renk yalnızca anlam taşıdığı yerde). Özet kutularında ok renkleri "iyi yön" mantığıyla. Font Inter, repoya gömülü (Windows ve Docker'da aynı görünüm).
 - **Yorumlar kurallarla üretilir** (`analiz/yorumlar.py`, LLM yok): yalnızca "ne oldu"yu söyler, neden tahmini yapmaz; her kural test edilir.
 - **Fazla fire merkez çizgiye göre:** kusurlu kg − merkez çizgi × pres çıkışı (üst sınıra göre hesap fazlayı küçük gösterir).
+- **Geçmiş azken sınırsız grafik:** 20 vardiya eşiği değişmez, ama toplam grafik yine çizilir: yalnızca oran çizgisi ve "bu vardiya" halkası (bant, merkez, alarm noktası yok); başlık "Kusur fire oranı (eldeki N vardiya)", yorum sınırların ne zaman hesaplanacağını söyler. Sebep grafikleri bu durumda yok.
+- **Servis (`analiz/servis.py`):** tek uç nokta `POST /vardiya-raporu`; `basarili` satırı olmayan en eski vardiyayı (tarih, sonra gündüz/gece) raporlar, sonucu `basarili`/`hata` olarak `vardiya_raporlari`'na yazar. Hata veren vardiya atlanmaz, sonraki çağrıda yeniden denenir. Vardiya kalmadıysa 200 + `{"vardiya_kodu": null, "mesaj": ...}`.
+- **Cevap JSON + base64:** PDF ham dosya yerine JSON içinde base64 döner (`vardiya_kodu`, `durum`, `pdf_dosya_adi`, `pdf_base64`); HTTP başlıkları Türkçe karakter taşıyamadığı için tek JSON daha basit. n8n'de "Convert to File" ile eke dönüşür.
+- **`pdf_yolu` proje klasörüne göre**, `/` ile (`raporlar/cikti/<kod>.pdf`): Windows'ta ve Docker'da aynı biçim.
+- **`opentelemetry-api<1.46` sabit:** FastAPI 0.165, 1.46'daki `get_logger` imza değişikliğiyle uyumsuz (her istek TypeError verir). FastAPI düzeltilince kaldırılabilir.
+- **Loglama:** genel seviye WARNING (WeasyPrint'in adım logları gizli), servisin kendi logger'ı INFO.
 
 ## Sonraki adımlar için notlar
 
-- **4. adım FastAPI:** tek uç nokta `POST /vardiya-raporu`. `vardiya_raporlari`'nda `basarili` satırı olmayan en eski vardiyayı raporlar; sonucu `basarili`/`hata` olarak tabloya yazar. PDF'i cevap olarak döndürür (n8n ayrı konteynerde, servisin diskini göremez); vardiya kodu ve durum bandı özeti de cevapta olur (e-posta konusu için). Önce bilgisayarda uvicorn ile denenecek.
 - **5. adım Docker:** konteyner içinden veritabanı adresi `postgres:5432` olacak (şu an `motor_olustur` içinde `localhost:5433` sabit yazılı, değişecek). İmajda Pango kurulmalı; font zaten repoda.
-- **Windows geliştirme ortamı:** WeasyPrint için MSYS2 + Pango kurulu, `WEASYPRINT_DLL_DIRECTORIES` (`C:\msys64\mingw64\bin`) tanımlı. Testler: `python -m pytest`; örnek rapor: `python -m analiz.rapor 20260310-gunduz` (çıktı `raporlar/cikti/`).
+- **Windows geliştirme ortamı:** WeasyPrint için MSYS2 + Pango kurulu, `WEASYPRINT_DLL_DIRECTORIES` (`C:\msys64\mingw64\bin`) tanımlı. Testler: `python -m pytest`; örnek rapor: `python -m analiz.rapor 20260310-gunduz` (çıktı `raporlar/cikti/`); servis: `uvicorn analiz.servis:uygulama` (deneme sayfası `/docs`). `vardiya_raporlari`'nda deneme satırları var (20260101-gunduz, 20260101-gece, 20260102-gunduz).
 - **Ertelenen:** README güncellemesi proje sonunda tek seferde yapılacak: p-kontrol → Laney p′, Plotly → matplotlib, "Veri üretimi" bölümünün koda karşı kontrolü, örnek rapor görseli, "rapor nasıl okunur" bölümü. README'ye o zamana kadar dokunulmaz.
+- **v2 fikri (temel sistem bittikten sonra):** enerji, emisyon ve maliyet katmanı; fire kg'ı boşa giden kWh, CO2 ve TL olarak gösterilir. İlkeler: aşama başına kümülatif enerji; fire geri eritildiği için kayıp = proses enerjisi + ergitme + (kütük fiyatı − hurda değeri); varsayımlar kaynaklı bir parametre tablosunda; CBAM için "fire maliyeti" değil, sağlam ürünün kg başına gömülü emisyonu. SMED ve önleyici bakım duruş verisi gerektirdiği için kapsam dışı.
 
 ## Veritabanı şeması
 

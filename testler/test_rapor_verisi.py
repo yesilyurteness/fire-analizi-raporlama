@@ -91,9 +91,31 @@ def test_yetersiz_gecmiste_alarm_hesaplanmaz():
 
     assert veri["yeterli_gecmis"] is False
     assert veri["alarmlar"] == []
-    assert veri["kontrol_tablosu"] is None
+    assert veri["sebep_grafikleri"] == []
     assert veri["durum"]["seviye"] == "bilgi"
     assert veri["alarm_ozeti"] == "yeterli geçmiş yok"
+
+
+def test_yetersiz_gecmiste_sinirsiz_toplam_tablosu():
+    kodlar = ornek_veri()[0]
+    veri = rapor(18)   # 19 vardiyalık geçmiş
+
+    tablo = veri["kontrol_tablosu"]
+    # Eldeki 19 vardiya, zaman sırasında; son satır raporlanan vardiya.
+    assert tablo["vardiya_kodu"].tolist() == kodlar[:19]
+    assert tablo["kusur_fire_orani"].iloc[0] == pytest.approx(50 / 850)
+    # Sınır kolonları yok: grafikte bant, merkez ve alarm noktası çizilmez.
+    assert not {"alt_sinir", "ust_sinir", "merkez_cizgi", "sinir_disi"} & set(tablo.columns)
+    assert veri["toplam_yorumu"] == (
+        "Kontrol sınırları 20 vardiyalık geçmiş oluştuktan sonra hesaplanacak (şu an: 19 vardiya)."
+    )
+
+
+def test_ilk_vardiyada_tek_satirlik_tablo():
+    veri = rapor(0)
+
+    assert len(veri["kontrol_tablosu"]) == 1
+    assert veri["toplam_yorumu"].endswith("(şu an: 1 vardiya).")
 
 
 def test_gelecek_veri_kullanilmaz():

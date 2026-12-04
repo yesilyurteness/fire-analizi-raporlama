@@ -9,6 +9,7 @@ from testler.ornek_veri import DUZENLI, SICRAMALI, ornek_veri
 EN_FAZLA_SAYFA = 2
 
 DURUMLAR = {
+    "ilk vardiya (tek noktalı grafik)": (0, None),
     "geçmiş yetersiz": (5, None),
     "alarm yok": (20, None),
     "toplam + 1 sebep alarmı": (21, None),

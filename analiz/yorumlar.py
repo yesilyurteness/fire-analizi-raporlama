@@ -30,6 +30,12 @@ def alarm_ozeti(yeterli_gecmis: bool, toplam_sinir_disi: bool, sebep_alarm_sayis
     return "kontrol dışı gösterge yok"
 
 
+def sinirsiz_toplam_yorumu(vardiya_sayisi: int, en_az_gecmis: int) -> str:
+    """Geçmiş kısayken (sınırsız) toplam grafiğin yorumu. vardiya_sayisi raporlanan dahil."""
+    return (f"Kontrol sınırları {en_az_gecmis} vardiyalık geçmiş oluştuktan sonra hesaplanacak "
+            f"(şu an: {vardiya_sayisi} vardiya).")
+
+
 def toplam_yorumu(tablo: pd.DataFrame) -> str:
     """Toplam kusur fire oranı grafiğinin yorumu.
 

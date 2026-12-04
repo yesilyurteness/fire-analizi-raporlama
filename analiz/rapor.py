@@ -33,8 +33,9 @@ def html_olustur(veri: dict) -> str:
     sablon = ortam.get_template("vardiya_raporu.html")
 
     grafikler = {
-        "toplam": (kontrol_grafigi_ciz(veri["kontrol_tablosu"], basamak=2)
-                   if veri["yeterli_gecmis"] else None),
+        # Geçmiş kısayken de çizilir, ama sınırsız (yalnızca oran çizgisi ve halka).
+        "toplam": kontrol_grafigi_ciz(veri["kontrol_tablosu"], basamak=2,
+                                      sinirlar=veri["yeterli_gecmis"]),
         # Sebep grafikleri de tam genişlikte, alt alta; yalnızca biraz daha alçak.
         "sebepler": [kontrol_grafigi_ciz(a["grafik_tablosu"], yukseklik=1.8, basamak=2)
                      for a in veri["sebep_grafikleri"]],
