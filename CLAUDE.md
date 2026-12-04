@@ -39,11 +39,12 @@ PostgreSQL (simüle ERP) → n8n (vardiya sonu tetikleyici) → FastAPI analiz s
 3. Python analiz modülü + pytest testleri + PDF rapor
 4. FastAPI uç noktası (yerelde test)
 5. Docker Compose'a `analiz` ve `n8n` servislerinin eklenmesi
-6. n8n akışı ve e-posta teslimi ← **şu an buradayız**
+6. n8n akışı ve e-posta teslimi
+7. README güncellemesi (ertelenenler listesi) ← **şu an buradayız**
 
 ## Durum ve alınan kararlar
 
-1-5. adımlar tamamlandı. Kararlar ve gerekçeleri:
+1-6. adımlar tamamlandı. Kararlar ve gerekçeleri:
 
 - **Laney p′:** düz p-grafiği gerçek veride 54/258 yanlış alarm verdi, Laney p′ 0.
 - **Yalnızca geçmiş veri:** kontrol sınırları yalnızca raporlanan vardiya ve öncesiyle hesaplanır (rapor anında gelecek bilinmez); 20 vardiyadan kısa geçmişte alarm verilmez.
@@ -64,9 +65,13 @@ PostgreSQL (simüle ERP) → n8n (vardiya sonu tetikleyici) → FastAPI analiz s
 - **`raporlar/cikti` bağlama:** konteynerdeki `/uygulama/raporlar/cikti` bilgisayardaki klasöre bağlı; PDF'ler bilgisayarda görünür, `pdf_yolu` iki ortamda aynı.
 - **n8n sürümü sabit (`3.4.4`):** beklenmedik sürüm değişikliği olmasın diye (bkz. OpenTelemetry sorunu). Saat dilimi `TZ` ve `GENERIC_TIMEZONE` = Europe/Istanbul; veri `n8n_data` volume'ünde.
 
+- **n8n akışı (`n8n/vardiya_fire_raporu.json`, v1.0):** Schedule Trigger (`0 8,20 * * *`, vardiya bitişleri) → HTTP Request (`POST http://analiz:8000/vardiya-raporu`, zaman aşımı 60 sn; `localhost` değil, konteynerde localhost n8n'in kendisi) → IF (`vardiya_kodu` boş değil; boşsa akış durur) → Convert to File (`pdf_base64` → binary, dosya adı `pdf_dosya_adi`) → Send Email (SMTP, PDF ekli; konu: vardiya kodu + durum simgesi ve metni, gövde: durum metni). Elle çalıştırma n8n'deki "Execute workflow" ile. Servis 500 dönerse HTTP düğümü hata verir, e-posta gitmez; hata n8n'in çalışma geçmişinde görünür.
+- **Repodaki akış dosyası temizdir:** e-posta adresleri yer tutucu (`rapor@ornek.com`, `yonetici@ornek.com`); SMTP şifresi dosyada yok (n8n credential'ları kendi veritabanında şifreli tutar, dışa aktarmaz).
+
 ## Sonraki adımlar için notlar
 
-- **6. adım n8n:** n8n konteynerden API'ye `http://analiz:8000/vardiya-raporu` adresiyle ulaşır (`localhost` değil; konteynerin içinde localhost n8n'in kendisidir).
+- **Akışı içe aktarırken:** n8n → Import from File; SMTP credential'ını yeniden oluştur (sunucu, port, kullanıcı, uygulama şifresi) ve Send Email düğümünde seç (dosyadaki credential kimliği başka kurulumda geçersizdir); From/To'ya gerçek adresleri gir; akışı publish et.
+- **README (7. adım):** "Ertelenen" maddesindeki işler + Docker ile çalıştırma ve n8n akışını içe aktarma. Kullanıcı onayı olmadan README'ye dokunulmaz.
 - **Çalıştırma:** `docker compose up -d --build`; arayüzler `localhost:8000/docs` ve `localhost:5678`. Konteyner açıkken bilgisayarda ayrıca uvicorn başlatılırsa 8000 portu çakışır.
 - **Windows geliştirme ortamı:** WeasyPrint için MSYS2 + Pango kurulu, `WEASYPRINT_DLL_DIRECTORIES` (`C:\msys64\mingw64\bin`) tanımlı. Testler: `python -m pytest`; örnek rapor: `python -m analiz.rapor 20260310-gunduz` (çıktı `raporlar/cikti/`); servis: `uvicorn analiz.servis:uygulama` (deneme sayfası `/docs`). `vardiya_raporlari`'nda deneme satırları var (20260101-gunduz, 20260101-gece, 20260102-gunduz, 20260102-gece).
 - **Ertelenen:** README güncellemesi proje sonunda tek seferde yapılacak: p-kontrol → Laney p′, Plotly → matplotlib, "Veri üretimi" bölümünün koda karşı kontrolü, örnek rapor görseli, "rapor nasıl okunur" bölümü. README'ye o zamana kadar dokunulmaz.

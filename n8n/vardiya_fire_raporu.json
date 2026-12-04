@@ -1,0 +1,181 @@
+{
+  "name": "Fire-analiz-raporlama",
+  "nodes": [
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://analiz:8000/vardiya-raporu",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        224,
+        0
+      ],
+      "id": "5693491d-e2ac-4675-8f00-2e9fdb57517b",
+      "name": "HTTP Request"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "4bd4a028-188a-47b9-9c93-74d2f181cf1e",
+              "leftValue": "={{ $json.vardiya_kodu }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        448,
+        0
+      ],
+      "id": "7cecb372-8edb-4ab3-9289-2a5007004f0b",
+      "name": "Vardiya Raporu Kontrolu"
+    },
+    {
+      "parameters": {
+        "operation": "toBinary",
+        "sourceProperty": "pdf_base64",
+        "options": {
+          "fileName": "={{ $json.pdf_dosya_adi }}",
+          "mimeType": "application/pdf"
+        }
+      },
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.2,
+      "position": [
+        672,
+        -96
+      ],
+      "id": "b3a7f4cd-677f-4447-9171-21b141209d3d",
+      "name": "Convert to File"
+    },
+    {
+      "parameters": {
+        "fromEmail": "rapor@ornek.com",
+        "toEmail": "yonetici@ornek.com",
+        "subject": "=Vardiya Fire Raporu: {{ $('HTTP Request').item.json.vardiya_kodu }} · {{ $('HTTP Request').item.json.durum.simge }} {{ $('HTTP Request').item.json.durum.metin }}",
+        "emailFormat": "text",
+        "text": "={{ $('HTTP Request').item.json.durum.metin }}\n\nAyrıntılar ekteki raporda.",
+        "options": {
+          "fileAttachments": "data"
+        }
+      },
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        896,
+        -96
+      ],
+      "id": "77b874c8-d9f1-4486-bd67-667b6df94375",
+      "name": "Send an Email",
+      "webhookId": "d165bba3-31b0-4cb1-a39b-df8ab593b35b",
+      "credentials": {
+        "smtp": {
+          "id": "GaCIFN1WAuZuoxQd",
+          "name": "SMTP account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8,20 * * *"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        -16,
+        0
+      ],
+      "id": "f17487bf-3785-44cf-afe5-bdf194f6caae",
+      "name": "Schedule Trigger"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Vardiya Raporu Kontrolu",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Vardiya Raporu Kontrolu": {
+      "main": [
+        [
+          {
+            "node": "Convert to File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Convert to File": {
+      "main": [
+        [
+          {
+            "node": "Send an Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "0bff0a4c-c441-422f-a2b4-59f91ccad0b2",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "96eff7df7495191dbc2790d5bcd7c7e692ea237696b5bf85ca0b74b9fcafb3f1"
+  },
+  "nodeGroups": [],
+  "id": "sIO6r7gcKTh66YBq",
+  "tags": []
+}
