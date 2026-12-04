@@ -38,12 +38,12 @@ PostgreSQL (simüle ERP) → n8n (vardiya sonu tetikleyici) → FastAPI analiz s
 2. Sentetik veri üreteci (Python) ve veritabanına yükleme
 3. Python analiz modülü + pytest testleri + PDF rapor
 4. FastAPI uç noktası (yerelde test)
-5. Docker Compose'a `analiz` ve `n8n` servislerinin eklenmesi ← **şu an buradayız**
-6. n8n akışı ve e-posta teslimi
+5. Docker Compose'a `analiz` ve `n8n` servislerinin eklenmesi
+6. n8n akışı ve e-posta teslimi ← **şu an buradayız**
 
 ## Durum ve alınan kararlar
 
-1-4. adımlar tamamlandı. Kararlar ve gerekçeleri:
+1-5. adımlar tamamlandı. Kararlar ve gerekçeleri:
 
 - **Laney p′:** düz p-grafiği gerçek veride 54/258 yanlış alarm verdi, Laney p′ 0.
 - **Yalnızca geçmiş veri:** kontrol sınırları yalnızca raporlanan vardiya ve öncesiyle hesaplanır (rapor anında gelecek bilinmez); 20 vardiyadan kısa geçmişte alarm verilmez.
@@ -58,11 +58,17 @@ PostgreSQL (simüle ERP) → n8n (vardiya sonu tetikleyici) → FastAPI analiz s
 - **`pdf_yolu` proje klasörüne göre**, `/` ile (`raporlar/cikti/<kod>.pdf`): Windows'ta ve Docker'da aynı biçim.
 - **`opentelemetry-api<1.46` sabit:** FastAPI 0.165, 1.46'daki `get_logger` imza değişikliğiyle uyumsuz (her istek TypeError verir). FastAPI düzeltilince kaldırılabilir.
 - **Loglama:** genel seviye WARNING (WeasyPrint'in adım logları gizli), servisin kendi logger'ı INFO.
+- **Dockerfile:** `python:3.14-slim` (bilgisayardaki sürüm); sistem paketleri yalnızca WeasyPrint belgelerindeki en az liste (`libpango-1.0-0`, `libpangoft2-1.0-0`, `libharfbuzz-subset0`) + `tzdata` (yoksa `TZ` çalışmaz, rapor saati UTC olur). Sistem fontu yok: şablondaki bütün karakterler repodaki Inter'de var. uvicorn `0.0.0.0:8000`. `.dockerignore` `.env`'i imaja sokmaz.
+- **Veritabanı adresi ortam değişkeninden:** `motor_olustur`, `VERITABANI_SUNUCUSU` / `VERITABANI_PORTU` okur; yoksa `localhost:5433` (bilgisayar). Compose `postgres:5432` verir. Bunlar şifre olmadığı için `.env`'de değil, `docker-compose.yml`'de. `veri_uretici/uret.py` kendi sabitini kullanır (yalnızca bilgisayardan çalışır).
+- **Healthcheck:** postgres'te `pg_isready`; `analiz` `service_healthy` olunca başlar.
+- **`raporlar/cikti` bağlama:** konteynerdeki `/uygulama/raporlar/cikti` bilgisayardaki klasöre bağlı; PDF'ler bilgisayarda görünür, `pdf_yolu` iki ortamda aynı.
+- **n8n sürümü sabit (`3.4.4`):** beklenmedik sürüm değişikliği olmasın diye (bkz. OpenTelemetry sorunu). Saat dilimi `TZ` ve `GENERIC_TIMEZONE` = Europe/Istanbul; veri `n8n_data` volume'ünde.
 
 ## Sonraki adımlar için notlar
 
-- **5. adım Docker:** konteyner içinden veritabanı adresi `postgres:5432` olacak (şu an `motor_olustur` içinde `localhost:5433` sabit yazılı, değişecek). İmajda Pango kurulmalı; font zaten repoda.
-- **Windows geliştirme ortamı:** WeasyPrint için MSYS2 + Pango kurulu, `WEASYPRINT_DLL_DIRECTORIES` (`C:\msys64\mingw64\bin`) tanımlı. Testler: `python -m pytest`; örnek rapor: `python -m analiz.rapor 20260310-gunduz` (çıktı `raporlar/cikti/`); servis: `uvicorn analiz.servis:uygulama` (deneme sayfası `/docs`). `vardiya_raporlari`'nda deneme satırları var (20260101-gunduz, 20260101-gece, 20260102-gunduz).
+- **6. adım n8n:** n8n konteynerden API'ye `http://analiz:8000/vardiya-raporu` adresiyle ulaşır (`localhost` değil; konteynerin içinde localhost n8n'in kendisidir).
+- **Çalıştırma:** `docker compose up -d --build`; arayüzler `localhost:8000/docs` ve `localhost:5678`. Konteyner açıkken bilgisayarda ayrıca uvicorn başlatılırsa 8000 portu çakışır.
+- **Windows geliştirme ortamı:** WeasyPrint için MSYS2 + Pango kurulu, `WEASYPRINT_DLL_DIRECTORIES` (`C:\msys64\mingw64\bin`) tanımlı. Testler: `python -m pytest`; örnek rapor: `python -m analiz.rapor 20260310-gunduz` (çıktı `raporlar/cikti/`); servis: `uvicorn analiz.servis:uygulama` (deneme sayfası `/docs`). `vardiya_raporlari`'nda deneme satırları var (20260101-gunduz, 20260101-gece, 20260102-gunduz, 20260102-gece).
 - **Ertelenen:** README güncellemesi proje sonunda tek seferde yapılacak: p-kontrol → Laney p′, Plotly → matplotlib, "Veri üretimi" bölümünün koda karşı kontrolü, örnek rapor görseli, "rapor nasıl okunur" bölümü. README'ye o zamana kadar dokunulmaz.
 - **v2 fikri (temel sistem bittikten sonra):** enerji, emisyon ve maliyet katmanı; fire kg'ı boşa giden kWh, CO2 ve TL olarak gösterilir. İlkeler: aşama başına kümülatif enerji; fire geri eritildiği için kayıp = proses enerjisi + ergitme + (kütük fiyatı − hurda değeri); varsayımlar kaynaklı bir parametre tablosunda; CBAM için "fire maliyeti" değil, sağlam ürünün kg başına gömülü emisyonu. SMED ve önleyici bakım duruş verisi gerektirdiği için kapsam dışı.
 

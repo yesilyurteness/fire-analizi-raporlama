@@ -11,19 +11,21 @@ from dotenv import load_dotenv
 from sqlalchemy import URL, create_engine, text
 from sqlalchemy.engine import Engine
 
+# Varsayılanlar bilgisayardan çalışmak için; konteynerde docker-compose.yml
+# VERITABANI_SUNUCUSU=postgres, VERITABANI_PORTU=5432 verir.
 VERITABANI_SUNUCUSU = "localhost"
 VERITABANI_PORTU = 5433    # docker-compose.yml'de bilgisayara açılan port
 
 
 def motor_olustur() -> Engine:
-    """Bağlantı bilgilerini .env dosyasından okuyup veritabanı motorunu oluşturur."""
-    load_dotenv()
+    """Bağlantı bilgilerini ortam değişkenlerinden (.env varsa oradan da) okuyup motoru oluşturur."""
+    load_dotenv()   # .env yoksa (konteyner) bir şey yapmaz; var olan değişkenleri ezmez
     adres = URL.create(
         "postgresql+psycopg",
         username=os.environ["POSTGRES_USER"],
         password=os.environ["POSTGRES_PASSWORD"],
-        host=VERITABANI_SUNUCUSU,
-        port=VERITABANI_PORTU,
+        host=os.environ.get("VERITABANI_SUNUCUSU", VERITABANI_SUNUCUSU),
+        port=int(os.environ.get("VERITABANI_PORTU", VERITABANI_PORTU)),
         database=os.environ["POSTGRES_DB"],
     )
     return create_engine(adres)

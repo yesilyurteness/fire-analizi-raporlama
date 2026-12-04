@@ -13,6 +13,44 @@ services:
     volumes:
       - pg_data:/var/lib/postgresql/data
       - ./veritabani:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # $$: değişkeni Compose değil, konteynerin içindeki kabuk doldurur.
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  analiz:
+    build: .
+    container_name: fire-analiz
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+      VERITABANI_SUNUCUSU: postgres   # konteynerler arası adres: servis adı
+      VERITABANI_PORTU: "5432"        # konteyner içi port (5433 yalnızca bilgisayara açılan)
+      TZ: Europe/Istanbul
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./raporlar/cikti:/uygulama/raporlar/cikti   # PDF'ler bilgisayarda görünsün
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:3.4.4   # sabit sürüm: güncelleme bilinçli yapılır
+    container_name: fire-n8n
+    restart: unless-stopped
+    environment:
+      TZ: Europe/Istanbul
+      GENERIC_TIMEZONE: Europe/Istanbul   # n8n zamanlayıcı düğümlerinin saat dilimi
+    ports:
+      - "5678:5678"
+    volumes:
+      - n8n_data:/home/node/.n8n
 
 volumes:
   pg_data:
+  n8n_data:

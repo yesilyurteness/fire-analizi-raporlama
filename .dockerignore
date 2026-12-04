@@ -1,0 +1,11 @@
+# İmaja girmemesi gerekenler: şifreler, yerel ortam, üretilen dosyalar
+.env
+.venv/
+.git/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+raporlar/cikti/
+.vscode/
+.idea/
+.claude/
