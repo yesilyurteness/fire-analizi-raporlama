@@ -15,10 +15,31 @@ services:
       - ./veritabani:/docker-entrypoint-initdb.d:ro
     healthcheck:
       # $$: değişkeni Compose değil, konteynerin içindeki kabuk doldurur.
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      # -h localhost: TCP'ye bakar. İlk kurulumda 01/02'yi çalıştıran geçici sunucu
+      # yalnızca Unix soketini dinler; -h olmadan o sırada da "healthy" denirdi ve
+      # postgres:5432'ye bağlanan migrasyon servisi reddedilirdi.
+      test: ["CMD-SHELL", "pg_isready -h localhost -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 5s
       retries: 10
+
+  # Tek seferlik: bekleyen şema migration'larını uygular ve kapanır.
+  # "docker compose ps -a"da "Exited (0)" görünmesi normaldir.
+  migrasyon:
+    build: .
+    container_name: fire-migrasyon
+    command: ["python", "-m", "veritabani.migrasyon_uygula"]
+    restart: "no"
+    environment:                      # analiz ile aynı bağlantı bilgileri
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+      VERITABANI_SUNUCUSU: postgres
+      VERITABANI_PORTU: "5432"
+      TZ: Europe/Istanbul
+    depends_on:
+      postgres:
+        condition: service_healthy
 
   analiz:
     build: .
@@ -38,6 +59,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      migrasyon:
+        condition: service_completed_successfully   # şema güncel değilse analiz başlamaz
 
   n8n:
     image: docker.n8n.io/n8nio/n8n:3.4.4   # sabit sürüm: güncelleme bilinçli yapılır

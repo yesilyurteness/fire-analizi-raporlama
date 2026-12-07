@@ -52,6 +52,10 @@ v2 kararları:
 
 - **Son işlem rotası ürün ailesinden bağımsız bir pay:** her pres çalışmasının rotası (toz boya / eloksal / polisaj) ürün ailesine bağlı değil, ayrı bir payla seçilir.
 - **Kapasite kaybı ayrı gösterge:** kapasite kaybı (sabit maliyetler, "fırsat maliyeti") değişken kayıpla toplanmaz, ayrı gösterilir.
+- **CI:** `.github/workflows/testler.yml`, main'e push ve PR'da Ubuntu + Python 3.14 + Pango paketleriyle `python -m pytest`. Hiçbir test veritabanı istemez. Migration'ları sınayan CI işi ilk gerçek migration (parametre tablosu) ile eklenecek.
+- **Migration:** Alembic değil, düz SQL + kendi uygulayıcımız (`veritabani/migrasyon_uygula.py`); takip tablosu `sema_surumleri`, uygulayıcı oluşturur. Her dosya kendi transaction'ında; hata olursa geri alınır, sonraki dosyalara geçilmez, çıkış kodu 1.
+- **`migrasyon` servisi:** Compose'da tek seferlik servis, `analiz` imajıyla `python -m veritabani.migrasyon_uygula` çalıştırır; `analiz` `service_completed_successfully` ile ona bağlı (migration başarısızsa analiz başlamaz). Ortam değişkenleri `analiz` ile aynı, bilinçli olarak tekrar yazıldı. Dockerfile `veritabani/`'yı da kopyalar.
+- **Healthcheck `-h localhost`:** ilk kurulumda 01/02'yi çalıştıran geçici sunucu yalnızca Unix soketini dinler; `-h` olmadan o sırada "healthy" denir ve TCP ile bağlanan `migrasyon` reddedilir.
 
 v1 kararları ve gerekçeleri:
 
@@ -70,7 +74,7 @@ v1 kararları ve gerekçeleri:
 - **Loglama:** genel seviye WARNING (WeasyPrint'in adım logları gizli), servisin kendi logger'ı INFO.
 - **Dockerfile:** `python:3.14-slim` (bilgisayardaki sürüm); sistem paketleri yalnızca WeasyPrint belgelerindeki en az liste (`libpango-1.0-0`, `libpangoft2-1.0-0`, `libharfbuzz-subset0`) + `tzdata` (yoksa `TZ` çalışmaz, rapor saati UTC olur). Sistem fontu yok: şablondaki bütün karakterler repodaki Inter'de var. uvicorn `0.0.0.0:8000`. `.dockerignore` `.env`'i imaja sokmaz.
 - **Veritabanı adresi ortam değişkeninden:** `motor_olustur`, `VERITABANI_SUNUCUSU` / `VERITABANI_PORTU` okur; yoksa `localhost:5433` (bilgisayar). Compose `postgres:5432` verir. Bunlar şifre olmadığı için `.env`'de değil, `docker-compose.yml`'de. `veri_uretici/uret.py` kendi sabitini kullanır (yalnızca bilgisayardan çalışır).
-- **Healthcheck:** postgres'te `pg_isready`; `analiz` `service_healthy` olunca başlar.
+- **Healthcheck:** postgres'te `pg_isready -h localhost` (v2'de `-h` eklendi, bkz. v2 kararları); `analiz` `service_healthy` olunca başlar.
 - **`raporlar/cikti` bağlama:** konteynerdeki `/uygulama/raporlar/cikti` bilgisayardaki klasöre bağlı; PDF'ler bilgisayarda görünür, `pdf_yolu` iki ortamda aynı.
 - **n8n sürümü sabit (`3.4.4`):** beklenmedik sürüm değişikliği olmasın diye (bkz. OpenTelemetry sorunu). Saat dilimi `TZ` ve `GENERIC_TIMEZONE` = Europe/Istanbul; veri `n8n_data` volume'ünde.
 
@@ -81,7 +85,7 @@ v1 kararları ve gerekçeleri:
 
 - **Akışı içe aktarırken:** n8n → Import from File; SMTP credential'ını yeniden oluştur (sunucu, port, kullanıcı, uygulama şifresi) ve Send Email düğümünde seç (dosyadaki credential kimliği başka kurulumda geçersizdir); From/To'ya gerçek adresleri gir; akışı publish et.
 - **README (7. adım):** "Ertelenen" maddesindeki işler + Docker ile çalıştırma ve n8n akışını içe aktarma. Kullanıcı onayı olmadan README'ye dokunulmaz.
-- **Çalıştırma:** `docker compose up -d --build`; arayüzler `localhost:8000/docs` ve `localhost:5678`. Konteyner açıkken bilgisayarda ayrıca uvicorn başlatılırsa 8000 portu çakışır.
+- **Çalıştırma:** `docker compose up -d --build`; arayüzler `localhost:8000/docs` ve `localhost:5678`. `migrasyon` için `docker compose ps -a`'da "Exited (0)" normaldir; logu `docker compose logs migrasyon`. Konteyner açıkken bilgisayarda ayrıca uvicorn başlatılırsa 8000 portu çakışır.
 - **Windows geliştirme ortamı:** WeasyPrint için MSYS2 + Pango kurulu, `WEASYPRINT_DLL_DIRECTORIES` (`C:\msys64\mingw64\bin`) tanımlı. Testler: `python -m pytest`; örnek rapor: `python -m analiz.rapor 20260310-gunduz` (çıktı `raporlar/cikti/`); servis: `uvicorn analiz.servis:uygulama` (deneme sayfası `/docs`). `vardiya_raporlari`'nda deneme satırları var (20260101-gunduz, 20260101-gece, 20260102-gunduz, 20260102-gece).
 - **Veritabanı kontrolleri (Windows):** kullanıcıya kontrol sorgusu pgAdmin'de çalıştırılacak düz SQL olarak verilir. PowerShell 5.1, `docker exec` argümanlarındaki iç içe çift tırnakları siler; `psql -c "..."` boş sonuç verir. Komut satırı gerekirse SQL argüman olarak değil stdin'den verilir: `"select ...;" | docker exec -i fire-postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'` (ASCII sorgularla denendi; Türkçe karakter PowerShell 5.1'de bozulabilir).
 - **Ertelenen:** README güncellemesi proje sonunda tek seferde yapılacak: p-kontrol → Laney p′, Plotly → matplotlib, "Veri üretimi" bölümünün koda karşı kontrolü, örnek rapor görseli, "rapor nasıl okunur" bölümü. README'ye o zamana kadar dokunulmaz.
@@ -98,7 +102,7 @@ Rapor tesis vardiyası başına üretilir (günde 2: gündüz ve gece). Bir vard
 - `veritabani/migrasyonlar/`: v2 ve sonrasındaki şema değişiklikleri; `veritabani/migrasyon_uygula.py` uygular. `01` ve `02` v1 başlangıç şeması olarak dondurulmuştur, değişiklik yalnızca migration ile yapılır.
 - **Migration kuralı:** uygulanmış migration dosyası değiştirilmez, düzeltme yeni dosyayla yapılır. Ad biçimi `NNN_ad.sql` (3 haneli numara, küçük harfli snake_case). Dosyada `begin`/`commit` yazılmaz: her dosya, `sema_surumleri` kaydıyla birlikte uygulayıcının açtığı tek transaction'da çalışır.
 
-Bu klasör `docker-compose.yml` içinde konteynerin `/docker-entrypoint-initdb.d` klasörüne bağlanır. PostgreSQL bu dosyaları **yalnızca veritabanı ilk kez oluşturulurken** (volume boşken) ada göre sırayla çalıştırır. Şema değiştiğinde veritabanını sıfırlamak için `docker compose down -v` gerekir; bu komut tüm veriyi siler, çalıştırmadan önce kullanıcıya sor.
+Bu klasör `docker-compose.yml` içinde konteynerin `/docker-entrypoint-initdb.d` klasörüne bağlanır. PostgreSQL bu dosyaları **yalnızca veritabanı ilk kez oluşturulurken** (volume boşken) ada göre sırayla çalıştırır (`.py` dosyalarını ve alt klasörleri atlar). Şema değişikliği `migrasyonlar/` altına yeni bir dosyayla yapılır; `migrasyon` servisi `docker compose up` sırasında bekleyenleri uygular, veri silinmez. `docker compose down -v` tüm veriyi siler; çalıştırmadan önce kullanıcıya sor.
 
 ### Tablolar
 

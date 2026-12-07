@@ -15,6 +15,9 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY analiz ./analiz
+# Migration uygulayıcısı ve dosyaları: docker-compose.yml'deki migrasyon servisi
+# aynı imajla "python -m veritabani.migrasyon_uygula" çalıştırır.
+COPY veritabani ./veritabani
 
 EXPOSE 8000
 # 0.0.0.0: konteyner dışından (bilgisayardan, n8n'den) gelen istekleri de dinler.
