@@ -94,6 +94,8 @@ Rapor tesis vardiyası başına üretilir (günde 2: gündüz ve gece). Bir vard
 
 - `veritabani/01_sema.sql`: tablolar ve kısıtlar
 - `veritabani/02_referans_veriler.sql`: kusur sebepleri
+- `veritabani/migrasyonlar/`: v2 ve sonrasındaki şema değişiklikleri; `veritabani/migrasyon_uygula.py` uygular. `01` ve `02` v1 başlangıç şeması olarak dondurulmuştur, değişiklik yalnızca migration ile yapılır.
+- **Migration kuralı:** uygulanmış migration dosyası değiştirilmez, düzeltme yeni dosyayla yapılır. Ad biçimi `NNN_ad.sql` (3 haneli numara, küçük harfli snake_case).
 
 Bu klasör `docker-compose.yml` içinde konteynerin `/docker-entrypoint-initdb.d` klasörüne bağlanır. PostgreSQL bu dosyaları **yalnızca veritabanı ilk kez oluşturulurken** (volume boşken) ada göre sırayla çalıştırır. Şema değiştiğinde veritabanını sıfırlamak için `docker compose down -v` gerekir; bu komut tüm veriyi siler, çalıştırmadan önce kullanıcıya sor.
 
