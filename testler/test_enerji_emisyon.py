@@ -32,9 +32,11 @@ def test_kumulatif_tuketim_asama_dahil():
     toz = kum.loc["Toz boya"]
     assert toz["elektrik_kum_kwh_kg"].tolist() == pytest.approx([0.30, 0.31, 0.31, 0.34, 0.39, 0.39, 0.395])
     assert toz["dogalgaz_kum_kwh_kg"].tolist() == pytest.approx([0.195, 0.195, 0.275, 0.375, 0.375, 0.625, 0.625])
+    assert toz["malzeme_kum_tl_kg"].tolist() == pytest.approx([0, 0, 0, 1.5, 13.5, 13.5, 15.5])
     elo = kum.loc["Eloksal"]
     assert elo["elektrik_kum_kwh_kg"].tolist() == pytest.approx([0.30, 0.31, 0.31, 1.31, 1.315])
     assert elo["dogalgaz_kum_kwh_kg"].tolist() == pytest.approx([0.195, 0.195, 0.275, 0.275, 0.275])
+    assert elo["malzeme_kum_tl_kg"].tolist() == pytest.approx([0, 0, 0, 3, 5])
 
 
 def test_parametresi_olmayan_tuketim_sifir():

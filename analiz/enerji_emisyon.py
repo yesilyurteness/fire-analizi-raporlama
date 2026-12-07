@@ -9,6 +9,8 @@ Kurallar:
   boşa götürür. Elektrik ve doğalgaz ayrı tutulur.
 - Yapısal fire Pres'te ayrılır, yalnızca Pres'in enerjisini taşır.
 - Bir aşama için tüketim parametresi yoksa o tüketim 0'dır (örneğin Termik fırının elektriği).
+- Malzeme (boya, kimyasal, ambalaj; TL/kg) enerjiyle aynı kuralla birikir: fire, oluştuğu
+  aşama dahil, o aşamaya kadarki malzemeyi götürür. TL'ye çevirme maliyet.py'de.
 - Tedarik zincirindeki emisyon (firenin geri ergitilmesi) tesis içi emisyonla toplanmaz.
 """
 
@@ -26,21 +28,23 @@ def _deger(secili: pd.Series, ad: str, asama: str = TESIS) -> float:
 
 
 def asama_tuketimleri(secili: pd.Series, asamalar) -> pd.DataFrame:
-    """Her aşamanın aşamaya giren kg başına elektrik ve doğalgaz tüketimi (yoksa 0)."""
+    """Her aşamanın aşamaya giren kg başına elektrik, doğalgaz (kWh) ve malzeme (TL) tüketimi (yoksa 0)."""
     return pd.DataFrame({
         "asama": list(asamalar),
         "elektrik_kwh_kg": [float(secili.get(("elektrik_tuketimi", a), 0.0)) for a in asamalar],
         "dogalgaz_kwh_kg": [float(secili.get(("dogalgaz_tuketimi", a), 0.0)) for a in asamalar],
+        "malzeme_tl_kg": [float(secili.get(("malzeme_maliyeti", a), 0.0)) for a in asamalar],
     })
 
 
 def kumulatif_tuketim(rota_asamalari: pd.DataFrame, tuketim: pd.DataFrame) -> pd.DataFrame:
-    """Her rota ve aşama için Pres'ten o aşamaya kadarki (dahil) toplam tüketim, kWh/kg."""
+    """Her rota ve aşama için Pres'ten o aşamaya kadarki (dahil) toplam tüketim, kWh/kg ve TL/kg."""
     tablo = (rota_asamalari[["rota", "sira", "asama"]].merge(tuketim, on="asama")
              .sort_values(["rota", "sira"], ignore_index=True))
     rotaya_gore = tablo.groupby("rota")
     tablo["elektrik_kum_kwh_kg"] = rotaya_gore["elektrik_kwh_kg"].cumsum()
     tablo["dogalgaz_kum_kwh_kg"] = rotaya_gore["dogalgaz_kwh_kg"].cumsum()
+    tablo["malzeme_kum_tl_kg"] = rotaya_gore["malzeme_tl_kg"].cumsum()
     return tablo
 
 
@@ -70,6 +74,8 @@ def enerji_ve_emisyon_hesapla(
     t["yapisal_g"] = t["yapisal_fire_kg"] * t["dogalgaz_kum_kwh_kg"]
     t["kusur_e"] = t["kusurlu_kg"] * t["elektrik_kum_kwh_kg"]
     t["kusur_g"] = t["kusurlu_kg"] * t["dogalgaz_kum_kwh_kg"]
+    t["yapisal_m"] = t["yapisal_fire_kg"] * t["malzeme_kum_tl_kg"]
+    t["kusur_m"] = t["kusurlu_kg"] * t["malzeme_kum_tl_kg"]
 
     # Sağlam ürün: her rotanın son aşamasının çıkanı; rotanın bütün enerjisini taşır.
     son = t["sira"] == t.groupby("rota")["sira"].transform("max")
@@ -83,9 +89,11 @@ def enerji_ve_emisyon_hesapla(
     # Kalemler: yapısal fire tek satır; kusur aşama başına (oluştuğu aşama).
     kalemler = pd.concat([
         pd.DataFrame({"tur": ["yapisal"], "kalem": ["Yapısal fire"], "kg": [yapisal_kg],
-                      "elektrik_kwh": [t["yapisal_e"].sum()], "dogalgaz_kwh": [t["yapisal_g"].sum()]}),
+                      "elektrik_kwh": [t["yapisal_e"].sum()], "dogalgaz_kwh": [t["yapisal_g"].sum()],
+                      "malzeme_tl": [t["yapisal_m"].sum()]}),
         (t[t["kusurlu_kg"] > 0].groupby("asama", as_index=False)
-         .agg(kg=("kusurlu_kg", "sum"), elektrik_kwh=("kusur_e", "sum"), dogalgaz_kwh=("kusur_g", "sum"))
+         .agg(kg=("kusurlu_kg", "sum"), elektrik_kwh=("kusur_e", "sum"), dogalgaz_kwh=("kusur_g", "sum"),
+              malzeme_tl=("kusur_m", "sum"))
          .rename(columns={"asama": "kalem"}).assign(tur="kusur")),
     ], ignore_index=True)
     kalemler["co2_kg"] = kalemler["elektrik_kwh"] * ef_e + kalemler["dogalgaz_kwh"] * ef_g
@@ -93,7 +101,7 @@ def enerji_ve_emisyon_hesapla(
     kalemler = (kalemler.assign(_yapisal_once=kalemler["tur"] != "yapisal")
                 .sort_values(["_yapisal_once", "co2_kg"], ascending=[True, False], kind="stable")
                 .drop(columns="_yapisal_once").reset_index(drop=True)
-                [["tur", "kalem", "kg", "elektrik_kwh", "dogalgaz_kwh", "co2_kg"]])
+                [["tur", "kalem", "kg", "elektrik_kwh", "dogalgaz_kwh", "malzeme_tl", "co2_kg"]])
 
     bosa_e = t["yapisal_e"].sum() + t["kusur_e"].sum()
     bosa_g = t["yapisal_g"].sum() + t["kusur_g"].sum()
@@ -116,6 +124,8 @@ def enerji_ve_emisyon_hesapla(
         "bosa_dogalgaz_kwh": bosa_g,
         "saglam_elektrik_kwh": (t.loc[son, "cikan_kg"] * t.loc[son, "elektrik_kum_kwh_kg"]).sum(),
         "saglam_dogalgaz_kwh": (t.loc[son, "cikan_kg"] * t.loc[son, "dogalgaz_kum_kwh_kg"]).sum(),
+        # Fireyle boşa giden malzeme (boya, kimyasal, ambalaj), TL.
+        "bosa_malzeme_tl": t["yapisal_m"].sum() + t["kusur_m"].sum(),
         # Tesis içi, boşa giden: elektrik (dolaylı) ve doğalgaz (doğrudan) ayrı.
         "bosa_co2_elektrik_kg": bosa_e * ef_e,
         "bosa_co2_dogalgaz_kg": bosa_g * ef_g,
