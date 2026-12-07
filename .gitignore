@@ -12,6 +12,7 @@ __pycache__/
 
 # Üretilen raporlar
 raporlar/cikti/
+raporlar/cikti_v1/
 
 # Editör ve işletim sistemi
 .vscode/
