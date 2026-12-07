@@ -48,6 +48,14 @@ def rota_asamalari_oku(motor: Engine) -> pd.DataFrame:
     return pd.read_sql("select rota, sira, asama from rota_asamalari order by rota, sira", motor)
 
 
+def parametreleri_oku(motor: Engine) -> pd.DataFrame:
+    """Bütün parametre satırlarını geçerlilik dönemleriyle okur (seçim: analiz.parametreler)."""
+    return pd.read_sql(
+        "select ad, asama, deger, birim, gecerlilik_baslangic, gecerlilik_bitis from parametreler",
+        motor,
+    )
+
+
 def uretim_verilerini_oku(motor: Engine) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Bütün vardiyaların pres çalışmalarını ve fire kayıtlarını okur."""
     pres_calismalari = pd.read_sql(
