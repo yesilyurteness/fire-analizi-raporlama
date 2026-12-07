@@ -14,7 +14,7 @@ Her sürüm yöneticinin bir sorusuna cevap verir. Her sürüm kendi başına ç
 - **Altyapı:** GitHub Actions ile CI; n8n hata bildirimi; migration yapısı (`veritabani/migrasyonlar/`, veri silmeden şema güncelleme).
 - **Veri:** parametre tablosu (ad, değer, birim, kaynak ya da "varsayım", geçerlilik başlangıç/bitiş); her pres çalışmasına son işlem rotası (toz boya / eloksal / polisaj; ürün ailesinden bağımsız pay); kusurlar rotaya göre üretilir.
 - **Gizli gerçek:** bir dönem doğalgaz fiyatı artar; aynı fire kg o dönemde daha pahalıya mal olur.
-- **Hesaplar:** aşama bazında kütle akışı; kümülatif enerji (elektrik ve doğalgaz ayrı); boşa giden CO2 ve sağlam ürünün kg başına gömülü emisyonu (CBAM göstergesi); maliyet iki ayrı gösterge: değişken kayıp (net malzeme = kütük − hurda değeri, enerji, boya/kimyasal) ve kapasite kaybı (sabit maliyetler, "fırsat maliyeti" etiketiyle).
+- **Hesaplar:** aşama bazında kütle akışı; kümülatif enerji (elektrik ve doğalgaz ayrı); boşa giden CO2 ve sağlam ürünün kg başına gömülü emisyonu (CBAM göstergesi); maliyet iki ayrı gösterge: değişken kayıp (net malzeme = kütük fiyatı − hurda değeri; ayrıca geri ergitme enerjisi ve ergitme kaybı (cürufa giden metal); enerji, boya/kimyasal) ve kapasite kaybı (sabit maliyetler, "fırsat maliyeti" etiketiyle).
 - **Senaryo:** kural tabanlı what-if ("toz boya firesi %20 azalırsa"), ROI ve geri ödeme süresi; `POST /senaryo` uç noktası.
 - **Rapor:** vardiya raporuna maliyet, enerji, CO2 kutuları ve aşama bazında maliyet Pareto'su.
 - **Bitti:** her vardiya raporu TL/kWh/CO2 gösteriyor, senaryo uç noktası çalışıyor, testler var, README güncel, `v2.0` etiketi.
