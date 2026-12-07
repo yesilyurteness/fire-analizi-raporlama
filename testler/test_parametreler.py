@@ -11,6 +11,24 @@ from analiz.parametreler import gecerli_parametreler
 from testler.test_veri_uretici import KUSUR_SEBEPLERI, VERITABANI
 
 
+def migrasyon_parametreleri() -> pd.DataFrame:
+    """Bütün migration'lardaki parametre satırlarını (ad, aşama, değer, geçerlilik) okur.
+
+    Değerler elle kopyalanmaz: testler 002, 006 ... dosyalarındaki gerçek sayıları kullanır.
+    """
+    satir = re.compile(r"^\('([a-z_]+)', '([^']+)', ([\d.]+),.*?'(\d{4}-\d\d-\d\d)', "
+                       r"(null|'\d{4}-\d\d-\d\d')\)", re.S | re.M)
+    kayitlar = []
+    for dosya in sorted((VERITABANI / "migrasyonlar").glob("*.sql")):
+        metin = dosya.read_text(encoding="utf-8")
+        if "insert into parametreler" not in metin:
+            continue
+        for ad, asama, deger, bas, bit in satir.findall(metin):
+            kayitlar.append((ad, asama, Decimal(deger), date.fromisoformat(bas),
+                             None if bit == "null" else date.fromisoformat(bit.strip("'"))))
+    return tablo(kayitlar)
+
+
 def tablo(satirlar):
     return pd.DataFrame(satirlar, columns=["ad", "asama", "deger", "gecerlilik_baslangic",
                                            "gecerlilik_bitis"])
@@ -49,11 +67,16 @@ def test_cakisan_donem_hata_verir():
         gecerli_parametreler(cakisan, date(2026, 3, 10))
 
 
-def test_002_asama_adlari_bilinen_asamalar():
+def test_migrasyon_parametreleri_okundu():
+    parametreler = migrasyon_parametreleri()
+    assert len(parametreler) == 31                       # 002: 30, 006: 1
+    secili = gecerli_parametreler(parametreler, date(2026, 6, 30))
+    assert secili[("kutuk_cbam_dogrudan_emisyon", "Tesis geneli")] == 1.7
+
+
+def test_asama_adlari_bilinen_asamalar():
     # Yazım hatası olan bir aşama adı, hesapta sessizce "parametre yok" (0) olurdu.
-    metin = (VERITABANI / "migrasyonlar" / "002_parametre_degerleri.sql").read_text(encoding="utf-8")
-    asamalar = set(re.findall(r"^\('[a-z_]+', '([^']+)',", metin, re.M))
+    asamalar = set(migrasyon_parametreleri()["asama"])
     bilinen = set(KUSUR_SEBEPLERI["asama"]) | {"Tesis geneli", "Geri ergitme"}
 
-    assert len(asamalar) > 0
     assert asamalar <= bilinen, asamalar - bilinen
