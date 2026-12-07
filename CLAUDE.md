@@ -83,6 +83,7 @@ v1 kararları ve gerekçeleri:
 - **README (7. adım):** "Ertelenen" maddesindeki işler + Docker ile çalıştırma ve n8n akışını içe aktarma. Kullanıcı onayı olmadan README'ye dokunulmaz.
 - **Çalıştırma:** `docker compose up -d --build`; arayüzler `localhost:8000/docs` ve `localhost:5678`. Konteyner açıkken bilgisayarda ayrıca uvicorn başlatılırsa 8000 portu çakışır.
 - **Windows geliştirme ortamı:** WeasyPrint için MSYS2 + Pango kurulu, `WEASYPRINT_DLL_DIRECTORIES` (`C:\msys64\mingw64\bin`) tanımlı. Testler: `python -m pytest`; örnek rapor: `python -m analiz.rapor 20260310-gunduz` (çıktı `raporlar/cikti/`); servis: `uvicorn analiz.servis:uygulama` (deneme sayfası `/docs`). `vardiya_raporlari`'nda deneme satırları var (20260101-gunduz, 20260101-gece, 20260102-gunduz, 20260102-gece).
+- **Veritabanı kontrolleri (Windows):** kullanıcıya kontrol sorgusu pgAdmin'de çalıştırılacak düz SQL olarak verilir. PowerShell 5.1, `docker exec` argümanlarındaki iç içe çift tırnakları siler; `psql -c "..."` boş sonuç verir. Komut satırı gerekirse SQL argüman olarak değil stdin'den verilir: `"select ...;" | docker exec -i fire-postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'` (ASCII sorgularla denendi; Türkçe karakter PowerShell 5.1'de bozulabilir).
 - **Ertelenen:** README güncellemesi proje sonunda tek seferde yapılacak: p-kontrol → Laney p′, Plotly → matplotlib, "Veri üretimi" bölümünün koda karşı kontrolü, örnek rapor görseli, "rapor nasıl okunur" bölümü. README'ye o zamana kadar dokunulmaz.
 - **v2 ve sonrası:** kapsam, gizli gerçekler ve "bitti" ölçütleri `YOL_HARITASI.md`'de.
 
@@ -95,7 +96,7 @@ Rapor tesis vardiyası başına üretilir (günde 2: gündüz ve gece). Bir vard
 - `veritabani/01_sema.sql`: tablolar ve kısıtlar
 - `veritabani/02_referans_veriler.sql`: kusur sebepleri
 - `veritabani/migrasyonlar/`: v2 ve sonrasındaki şema değişiklikleri; `veritabani/migrasyon_uygula.py` uygular. `01` ve `02` v1 başlangıç şeması olarak dondurulmuştur, değişiklik yalnızca migration ile yapılır.
-- **Migration kuralı:** uygulanmış migration dosyası değiştirilmez, düzeltme yeni dosyayla yapılır. Ad biçimi `NNN_ad.sql` (3 haneli numara, küçük harfli snake_case).
+- **Migration kuralı:** uygulanmış migration dosyası değiştirilmez, düzeltme yeni dosyayla yapılır. Ad biçimi `NNN_ad.sql` (3 haneli numara, küçük harfli snake_case). Dosyada `begin`/`commit` yazılmaz: her dosya, `sema_surumleri` kaydıyla birlikte uygulayıcının açtığı tek transaction'da çalışır.
 
 Bu klasör `docker-compose.yml` içinde konteynerin `/docker-entrypoint-initdb.d` klasörüne bağlanır. PostgreSQL bu dosyaları **yalnızca veritabanı ilk kez oluşturulurken** (volume boşken) ada göre sırayla çalıştırır. Şema değiştiğinde veritabanını sıfırlamak için `docker compose down -v` gerekir; bu komut tüm veriyi siler, çalıştırmadan önce kullanıcıya sor.
 
