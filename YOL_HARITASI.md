@@ -24,6 +24,7 @@ Her sürüm yöneticinin bir sorusuna cevap verir. Her sürüm kendi başına ç
 - **Veri:** proses parametreleri (kütük sıcaklığı, pres hızı, kalıp ömrü, kürleme sıcaklığı, kabin nemi, boya partisi, eloksal banyo sıcaklığı); fire kayıtlarına pres ve rota; kütük partisi ve tedarikçi; duruş ve kalıp değişimi tablosu (devreye alma firesi dahil); dalgalı "ölçülmüş" enerji.
 - **Gizli gerçekler:** kabarcık düşük kürleme sıcaklığı ve yüksek nemle artar; kalıp ömrü uzadıkça boyut dışı artar; bir tedarikçinin kütüğünde yapısal fire yüksek; bir dönem fırında enerji kaçağı; uzun kalıp değişiminden sonra devreye alma firesi artar.
 - **Analitik:** ML ile fire tahmini (Random Forest, Gradient Boosting; zamana göre train-test); SHAP ile açıklama ("ilişki" olarak, "kesin neden" olarak değil); genişletilmiş what-if; enerji anomalisi (kontrol grafiği, Isolation Forest); OEE; SMED analizi.
+- **Karmaya göre düzeltilmiş toplam kontrol grafiği:** her vardiyanın beklenen kusur oranı rota karmasından hesaplanır, gerçek oran onunla kıyaslanır. Gerekçe: v2 doğrulamasında Laney p′ toplam grafiğin verdiği 4 alarmın hepsi tek rotalı vardiyalardan geldi; sinyal süreçten değil ürün karmasından.
 - **Rapor:** haftalık/aylık yönetici raporu (n8n, Pazartesi).
 - **MLOps:** model dosyası ve meta verisi, aylık yeniden eğitim, model kartı.
 - **Bitti:** model gizli ilişkileri buluyor (testle kontrol), haftalık rapor otomatik, OEE hesaplanıyor, `v3.0` etiketi.

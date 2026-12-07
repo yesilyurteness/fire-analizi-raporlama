@@ -129,6 +129,21 @@ def test_sebep_baslangic_grafikteki_ilk_alarm():
     )
 
 
+def test_sebep_alt_sinirin_altinda_kok_neden_onermez():
+    # Son 10 vardiyada 2 alarm, ama son vardiya alt sınırın altında: kök neden önerisi yerine
+    # yalnızca inceleme önerilir.
+    tablo = kontrol_tablosu([4] * 9 + [1, 4, 1], [False] * 9 + [True, False, True], alt=0.02)
+
+    assert sebep_yorumu(tablo, "Toz boya") == (
+        "Bu vardiyada sınır dışı, aşamanın çalıştığı son 10 vardiyadaki 2. alarm; "
+        "tekrar edip etmediği izlenmeli. "
+        # sonrası: 6 / 300 = %2,00 · öncesi: 36 / 900 = %4,00 · 0,5 kat
+        "5 Ocak gece vardiyasından bu yana ortalama oran %2,00; "
+        "aşamanın çalıştığı önceki 9 vardiyanın ortalamasının (%4,00) 0,5 katı. "
+        "Oran olağan dışı düşük; incelenmesi önerilir."
+    )
+
+
 # --- Pareto ---------------------------------------------------------------------------------
 
 def test_pareto_yorumu():

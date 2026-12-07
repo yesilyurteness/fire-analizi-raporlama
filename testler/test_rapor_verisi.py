@@ -235,8 +235,12 @@ def test_sebep_basina_en_az_20_nokta():
 NORMAL_TOPLAM = {"kusur_fire_orani": 0.05, "alt_sinir": 0.04, "ust_sinir": 0.06, "sinir_disi": False}
 
 
-def alarm(asama, sebep_adi, son_alarm_sayisi=1):
-    return {"asama": asama, "sebep_adi": sebep_adi, "son_alarm_sayisi": son_alarm_sayisi}
+DUSUK_TOPLAM = {"kusur_fire_orani": 0.035, "alt_sinir": 0.04, "ust_sinir": 0.06, "sinir_disi": True}
+
+
+def alarm(asama, sebep_adi, son_alarm_sayisi=1, yon="ust"):
+    return {"asama": asama, "sebep_adi": sebep_adi, "son_alarm_sayisi": son_alarm_sayisi,
+            "yon": yon}
 
 
 def test_durum_iyi():
@@ -272,6 +276,56 @@ def test_durum_kritik():
     assert durum["seviye"] == "kritik"
     assert durum["simge"] == "●"
     assert durum["metin"] == "Toplam kusur fire oranı kontrol dışı (%6,20; üst sınır %6,00)."
+
+
+def test_durum_toplam_alt_sinirin_altinda_bilgi():
+    durum = durum_bandi_olustur(True, DUSUK_TOPLAM, [])
+    assert durum["seviye"] == "bilgi"
+    assert durum["simge"] == "▼"
+    assert durum["metin"] == ("Toplam kusur fire oranı (%3,50; alt sınır %4,00) olağan dışı düşük, "
+                              "incelenmesi önerilir.")
+
+
+def test_durum_sebep_alt_sinirin_altinda_bilgi():
+    durum = durum_bandi_olustur(True, NORMAL_TOPLAM, [alarm("Eloksal", "askı izi", yon="alt")])
+    assert durum["seviye"] == "bilgi"
+    assert durum["metin"] == ("Toplam fire normal; Eloksal – askı izi olağan dışı düşük, "
+                              "incelenmesi önerilir.")
+
+
+def test_durum_toplam_dusuk_ama_sebep_yuksek_dikkat():
+    # Üst sınır aşımı daha önemli: seviye dikkat; düşük toplam yine metinde.
+    durum = durum_bandi_olustur(True, DUSUK_TOPLAM, [alarm("Toz boya", "kabarcık", 2)])
+    assert durum["seviye"] == "dikkat"
+    assert durum["metin"] == (
+        "Toz boya – kabarcık kontrol dışı, bu aşamanın çalıştığı son 10 vardiyada 2. kez; "
+        "toplam kusur fire oranı (%3,50; alt sınır %4,00) olağan dışı düşük, incelenmesi önerilir.")
+
+
+def test_durum_kritik_ve_dusuk_sebep():
+    toplam = {"kusur_fire_orani": 0.062, "alt_sinir": 0.04, "ust_sinir": 0.06, "sinir_disi": True}
+    alarmlar = [alarm("Toz boya", "kabarcık"), alarm("Eloksal", "askı izi", yon="alt"),
+                alarm("Polisaj", "çizik", yon="alt")]
+    durum = durum_bandi_olustur(True, toplam, alarmlar)
+    assert durum["seviye"] == "kritik"
+    assert durum["metin"] == (
+        "Toplam kusur fire oranı kontrol dışı (%6,20; üst sınır %6,00); "
+        "Toz boya – kabarcık kontrol dışı, bu aşamanın çalıştığı son 10 vardiyada ilk kez; "
+        "Eloksal – askı izi ve Polisaj – çizik olağan dışı düşük, incelenmesi önerilir.")
+
+
+def test_alt_sinir_alarmi_uctan_uca():
+    # Sebep 1: 21 vardiya 30/34 kg, sonra 2 kg → hem sebep hem toplam alt sınırın altında.
+    veri = rapor(21, {1: [30, 34] * 10 + [30, 2], 2: DUZENLI})
+
+    assert [(a["sebep_adi"], a["yon"]) for a in veri["alarmlar"]] == [("kabarcık", "alt")]
+    assert veri["toplam_sinir_disi"] is True
+    assert veri["durum"]["seviye"] == "bilgi"
+    # Toplam: (2 + 24) / 850 = %3,06.
+    assert veri["durum"]["metin"] == ("Toplam kusur fire oranı (%3,06; alt sınır %3,44) ve "
+                                      "Toz boya – kabarcık olağan dışı düşük, incelenmesi önerilir.")
+    assert veri["alarmlar"][0]["fazla_fire_kg"] < 0
+    assert veri["alarmlar"][0]["yorum"].endswith("Oran olağan dışı düşük; incelenmesi önerilir.")
 
 
 # --- Pareto (aşama bazında) ------------------------------------------------------------

@@ -49,6 +49,7 @@
   td { border-bottom: 1px solid {{ renk.bant }}; padding: 2pt 4pt; }
   th.sayi { text-align: right; }
   .alarm { color: {{ renk.kritik }}; font-weight: 600; }
+  .dusuk { font-weight: 600; }
   .bilgi { color: {{ renk.ana_veri }}; margin: 2pt 0; }
   .aciklama { color: {{ renk.ana_veri }}; font-size: 7pt; margin-top: 1pt; }
   .yorum { border-left: 2pt solid {{ renk.bant }}; padding: 1pt 0 1pt 6pt; margin-top: 3pt; line-height: 1.35; }
@@ -86,7 +87,7 @@
       {% else %}
         {# Okun rengi "iyi yön"e göre; ok ve fark birlikte yazılır, renk tek başına anlam taşımaz. #}
         <span class="ok" style="color: {{ renk[k.ok_rengi] }}">{{ k.yon }}
-        {% if k.yon != "≈" %}{% if k.tur == "kg" %}{{ k.fark | yuzde(k.basamak) }}{% else %}{{ k.fark | puan(k.basamak) }}{% endif %}{% endif %}</span>
+        {% if k.yon != "≈" %}{% if k.tur == "kg" %}{{ k.fark | degisim(k.basamak) }}{% else %}{{ k.fark | puan(k.basamak) }}{% endif %}{% endif %}</span>
         · ort. {% if k.tur == "kg" %}{{ k.ortalama | kg }}{% else %}{{ k.ortalama | yuzde(k.basamak) }}{% endif %}
       {% endif %}
     </div>
@@ -117,7 +118,9 @@
       <td class="sayi">{{ a.alt_sinir | yuzde(2) }} – {{ a.ust_sinir | yuzde(2) }}</td>
       <td class="sayi">{{ a.fazla_fire_kg | isaretli_kg }}</td>
       <td class="sayi">{{ a.son_alarm_sayisi }} alarm</td>
-      <td class="alarm">{% if a.kusur_fire_orani > a.ust_sinir %}▲ Üst sınırın üstünde{% else %}▼ Alt sınırın altında{% endif %}</td>
+      {# Kırmızı yalnızca üst sınır aşımında; alt sınırın altı olağan dışı düşük, sorun sayılmaz. #}
+      {% if a.yon == "ust" %}<td class="alarm">▲ Üst sınırın üstünde</td>
+      {% else %}<td class="dusuk">▼ Alt sınırın altında</td>{% endif %}
     </tr>
     {% endfor %}
   </table>

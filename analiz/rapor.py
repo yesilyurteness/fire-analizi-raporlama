@@ -28,7 +28,7 @@ def html_olustur(veri: dict) -> str:
     """Rapor verisini ve grafikleri Jinja2 şablonuna yerleştirir."""
     ortam = Environment(loader=FileSystemLoader(SABLON_KLASORU), autoescape=True)
     ortam.filters.update({
-        "yuzde": bicim.yuzde, "puan": bicim.puan, "kg": bicim.kg, "isaretli_kg": bicim.isaretli_kg,
+        "yuzde": bicim.yuzde, "degisim": bicim.degisim, "puan": bicim.puan, "kg": bicim.kg, "isaretli_kg": bicim.isaretli_kg,
     })
     sablon = ortam.get_template("vardiya_raporu.html")
 

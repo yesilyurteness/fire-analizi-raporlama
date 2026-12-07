@@ -111,34 +111,62 @@ def _sebep_metni(alarmlar: list[dict]) -> str | None:
     return f"{adlar[0]}, {adlar[1]} ve {len(alarmlar) - 2} sebep daha kontrol dışı"
 
 
+def _ad_listesi(adlar: list[str]) -> str:
+    """["a"] → "a", ["a", "b"] → "a ve b", ["a", "b", "c"] → "a, b ve c"."""
+    if len(adlar) == 1:
+        return adlar[0]
+    return ", ".join(adlar[:-1]) + " ve " + adlar[-1]
+
+
 def durum_bandi_olustur(
     yeterli_gecmis: bool, toplam: dict | None, alarmlar: list[dict]
 ) -> dict:
     """Kurallara dayalı durum bandı: seviye (renk), simge ve tek cümlelik metin.
 
-    Seviyeler: kritik (toplam oran sınır dışı), dikkat (yalnızca sebep alarmı),
-    iyi (alarm yok), bilgi (geçmiş yetersiz).
+    Seviyeler, önem sırasıyla: kritik (toplam oran üst sınırın üstünde), dikkat (bir
+    sebep üst sınırın üstünde), bilgi (toplam ya da bir sebep alt sınırın altında;
+    ayrıca geçmiş yetersizken), iyi (sınır dışı gösterge yok).
+    Alt sınırın altı sorun sayılmaz ama olağan dışıdır: iyileşme de olabilir, eksik
+    kayıt da. Bant nedenini tahmin etmez, yalnızca incelenmesini önerir.
     toplam: raporlanan vardiyanın kusur_fire_orani, alt_sinir, ust_sinir, sinir_disi.
+    alarmlar: her biri asama, sebep_adi, son_alarm_sayisi ve yon ("ust" / "alt").
     """
     if not yeterli_gecmis:
         return {"seviye": "bilgi", "simge": "–",
                 "metin": "Kontrol sınırları için yeterli geçmiş yok."}
 
-    sebep_metni = _sebep_metni(alarmlar)
-    if toplam["sinir_disi"]:
-        oran = toplam["kusur_fire_orani"]
-        if oran > toplam["ust_sinir"]:
-            sinir = f"üst sınır {yuzde(toplam['ust_sinir'], 2)}"
-        else:
-            sinir = f"alt sınır {yuzde(toplam['alt_sinir'], 2)}"
-        metin = f"Toplam kusur fire oranı kontrol dışı ({yuzde(oran, 2)}; {sinir})"
-        if sebep_metni:
-            metin += f"; {sebep_metni}"
-        return {"seviye": "kritik", "simge": "●", "metin": metin + "."}
+    oran = toplam["kusur_fire_orani"]
+    toplam_yuksek = toplam["sinir_disi"] and oran > toplam["ust_sinir"]
+    toplam_dusuk = toplam["sinir_disi"] and not toplam_yuksek
+    yuksek_sebepler = [a for a in alarmlar if a["yon"] == "ust"]
+    dusukler = [f"{a['asama']} – {a['sebep_adi']}" for a in alarmlar if a["yon"] == "alt"]
+    if toplam_dusuk:
+        dusukler.insert(0, f"toplam kusur fire oranı ({yuzde(oran, 2)}; "
+                           f"alt sınır {yuzde(toplam['alt_sinir'], 2)})")
+
+    if toplam_yuksek:
+        seviye, simge = "kritik", "●"
+    elif yuksek_sebepler:
+        seviye, simge = "dikkat", "▲"
+    elif dusukler:
+        seviye, simge = "bilgi", "▼"
+    else:
+        return {"seviye": "iyi", "simge": "✓",
+                "metin": "Toplam fire ve bütün sebepler kontrol sınırları içinde."}
+
+    parcalar = []
+    if toplam_yuksek:
+        parcalar.append(f"Toplam kusur fire oranı kontrol dışı ({yuzde(oran, 2)}; "
+                        f"üst sınır {yuzde(toplam['ust_sinir'], 2)})")
+    elif not toplam_dusuk:
+        parcalar.append("Toplam fire normal")
+    sebep_metni = _sebep_metni(yuksek_sebepler)
     if sebep_metni:
-        return {"seviye": "dikkat", "simge": "▲", "metin": f"Toplam fire normal; {sebep_metni}."}
-    return {"seviye": "iyi", "simge": "✓",
-            "metin": "Toplam fire ve bütün sebepler kontrol sınırları içinde."}
+        parcalar.append(sebep_metni)
+    if dusukler:
+        parcalar.append(f"{_ad_listesi(dusukler)} olağan dışı düşük, incelenmesi önerilir")
+    metin = "; ".join(parcalar)
+    return {"seviye": seviye, "simge": simge, "metin": metin[0].upper() + metin[1:] + "."}
 
 
 # --- Pareto (aşama bazında) ----------------------------------------------------------
@@ -249,6 +277,8 @@ def rapor_verisi_hazirla(
                 "asama": asama,
                 "sebep_adi": sebep_adlari.loc[sebep_id, "sebep_adi"],
                 "kusur_fire_orani": son["kusur_fire_orani"],
+                # Üst sınır aşımı alarmdır; alt sınırın altı olağan dışı düşüktür (bilgi).
+                "yon": "ust" if son["kusur_fire_orani"] > son["ust_sinir"] else "alt",
                 "alt_sinir": son["alt_sinir"],
                 "ust_sinir": son["ust_sinir"],
                 # Merkez çizgide beklenen fireye göre fazlası (alt sınır alarmında negatif).

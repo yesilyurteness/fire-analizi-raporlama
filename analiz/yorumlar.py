@@ -76,7 +76,8 @@ def sebep_yorumu(tablo: pd.DataFrame, asama: str) -> str:
     """Alarm veren bir sebebin grafiğinin yorumu.
 
     tablo: o sebebin grafikte gösterilen, zaman sırasındaki son vardiyaları (son satır
-    raporlanan vardiya); tarih, vardiya_tipi, sinir_disi, kusurlu_kg, payda_kg.
+    raporlanan vardiya); tarih, vardiya_tipi, sinir_disi, kusurlu_kg, payda_kg,
+    kusur_fire_orani, alt_sinir.
     Alarm sayısı son 10 vardiyadan, "ne zamandan beri" ise bütün tablodan hesaplanır.
 
     Tablonun satırları aşamanın çalıştığı vardiyalardır (rotaya özgü aşamalar her
@@ -122,8 +123,12 @@ def sebep_yorumu(tablo: pd.DataFrame, asama: str) -> str:
         cumleler.append(f"{zaman} {yuzde(a, 2)}; aşamanın çalıştığı önceki {len(oncesi)} vardiyanın "
                         f"ortalamasının ({yuzde(b, 2)}) {sayi(a / b, 1)} katı.")
 
-    # 3. Genel eylem önerisi: yalnızca alarm tekrarlıyorsa.
-    if alarm_sayisi >= 2:
+    # 3. Genel eylem önerisi. Oran alt sınırın altındaysa sorun varsayılmaz (iyileşme de
+    # olabilir, eksik kayıt da): yalnızca incelenmesi önerilir.
+    son = tablo.iloc[-1]
+    if son["kusur_fire_orani"] < son["alt_sinir"]:
+        cumleler.append("Oran olağan dışı düşük; incelenmesi önerilir.")
+    elif alarm_sayisi >= 2:
         cumleler.append(f"{asama} aşamasında kök neden analizi önerilir.")
     return " ".join(cumleler)
 

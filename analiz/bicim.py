@@ -37,6 +37,13 @@ def yuzde(deger: float | None, basamak: int = 1) -> str:
     return "%" + _virgullu(deger * 100, basamak)
 
 
+def degisim(oran: float | None, basamak: int = 1) -> str:
+    """Yüzde değişim, işaretsiz (yönü yanındaki ok gösterir): −0,049 → "%4,9"."""
+    if oran is None:
+        return BOS
+    return yuzde(abs(oran), basamak)
+
+
 def puan(fark: float | None, basamak: int = 1) -> str:
     """İki oran arasındaki fark, yüzde puanı olarak ve işaretsiz: 0,004 → "0,4 puan"."""
     if fark is None:
