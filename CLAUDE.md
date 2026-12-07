@@ -46,7 +46,7 @@ v1 bu sırayla tamamlandı. v2 ve sonrası: `YOL_HARITASI.md`.
 
 ## Durum ve alınan kararlar
 
-**v1 tamamlandı** (`v1.0` etiketi). **v2 başladı** (kapsam: `YOL_HARITASI.md`).
+**v1 tamamlandı** (`v1.0` etiketi). **v2 başladı** (kapsam: `YOL_HARITASI.md`). Rota adımı tamamlandı: migration 003–005, veri rotalı olarak yeniden üretildi, v1 iddiaları yeni veride yeniden doğrulandı.
 
 v2 kararları:
 
@@ -60,11 +60,14 @@ v2 kararları:
 - **Emisyon:** elektrik 0,478 kg CO2-eşd./kWh (ETKB 2022, dağıtım hattından bağlı tüketim noktası; 0,442 üretim faktörüdür, kullanılmaz). CBAM göstergesinde metallerde dolaylı (elektrik) emisyon sayılmaz.
 - **Hurda:** TL'de net malzeme kaybı = kütük fiyatı − hurda değeri. Geri ergitme enerjisi ve ergitme kaybı TL'ye girmez (hurda fiyatının içinde); enerji/CO2 göstergelerinde "tedarik zincirinde" etiketiyle görünür.
 - **Rota payları** veri üretecinin kodunda kalır (parametre tablosunda değil).
+- **Sebep paydası aşamaya giren kg:** bir sebebin Laney p′ paydası, sebebin aşamasından geçen rotaların pres çıkışı toplamıdır (`asamaya_giren_kg_hesapla`). Aşamanın çalışmadığı vardiya o sebebin grafiğine girmez (0 sayılmaz); sebebin son noktası raporlanan vardiya değilse alarm gösterilmez; 20 nokta eşiği her sebebe ayrı uygulanır. `laney_p_hesapla` paydayı nötr `payda_kg` kolonundan alır; çağıran kendi kolonunu bu ada çevirir.
+- **Alt sınırın altı "bilgi":** kırmızı yalnızca üst sınır aşımı. Toplam ya da sebep oranı alt sınırın altındaysa durum bandı gri "bilgi" (▼, "olağan dışı düşük, incelenmesi önerilir"), tabloda kırmızı değil, grafikte koyu kenarlı gri nokta; yorum kök neden önermez. Neden tahmini yapılmaz: iyileşme de olabilir, eksik kayıt da. Alarm sayısı değişmez (nokta istatistiksel olarak sınır dışı).
+- **Toplam grafik rota karmasına duyarlı:** v2 verisinde Laney p′ toplamda 4/239 alarm verdi, hepsi tek rotalı vardiyalarda (rotaya göre beklenen toplam oran: Polisaj ≈ %2,8, Eloksal ≈ %4,8, Toz boya ≈ %5,2, Ahşap desen ≈ %6,2). Kabul edildi, README'de belgelenecek; karmaya göre düzeltilmiş toplam grafik v3'te (`YOL_HARITASI.md`).
 - **Healthcheck `-h localhost`:** ilk kurulumda 01/02'yi çalıştıran geçici sunucu yalnızca Unix soketini dinler; `-h` olmadan o sırada "healthy" denir ve TCP ile bağlanan `migrasyon` reddedilir.
 
 v1 kararları ve gerekçeleri:
 
-- **Laney p′:** düz p-grafiği gerçek veride 54/258 yanlış alarm verdi, Laney p′ 0.
+- **Laney p′:** v1 verisinde düz p-grafiği 54/258 yanlış alarm verdi, Laney p′ 0 (v2 verisi için bkz. v2 kararları).
 - **Yalnızca geçmiş veri:** kontrol sınırları yalnızca raporlanan vardiya ve öncesiyle hesaplanır (rapor anında gelecek bilinmez); 20 vardiyadan kısa geçmişte alarm verilmez.
 - **Sebep bazında Laney p′:** Mart kabarcık artışı toplam oranda görünmüyor, sebep düzeyinde görünüyor.
 - **Grafikler matplotlib:** Plotly değil, çünkü PDF'te etkileşim yok ve Kaleido Chrome istiyor. Zincir: matplotlib → Jinja2 → WeasyPrint.
@@ -90,8 +93,10 @@ v1 kararları ve gerekçeleri:
 
 - **Akışı içe aktarırken:** n8n → Import from File; SMTP credential'ını yeniden oluştur (sunucu, port, kullanıcı, uygulama şifresi) ve Send Email düğümünde seç (dosyadaki credential kimliği başka kurulumda geçersizdir); From/To'ya gerçek adresleri gir; akışı publish et.
 - **README (7. adım):** "Ertelenen" maddesindeki işler + Docker ile çalıştırma ve n8n akışını içe aktarma. Kullanıcı onayı olmadan README'ye dokunulmaz.
+- **n8n v2 bitene kadar kapalı:** çalıştırma komutu `docker compose up -d --build postgres migrasyon analiz`. Zamanlayıcı açılırsa sıradaki vardiyaları raporlayıp `vardiya_raporlari`'na yazar.
+- **v1 verisi ve raporları:** yedek `$HOME\yedekler\erp_v1_veri.dump` (repo dışında, silinmez); v1 PDF'leri `raporlar/cikti_v1/` (git dışı).
 - **Çalıştırma:** `docker compose up -d --build`; arayüzler `localhost:8000/docs` ve `localhost:5678`. `migrasyon` için `docker compose ps -a`'da "Exited (0)" normaldir; logu `docker compose logs migrasyon`. Konteyner açıkken bilgisayarda ayrıca uvicorn başlatılırsa 8000 portu çakışır.
-- **Windows geliştirme ortamı:** WeasyPrint için MSYS2 + Pango kurulu, `WEASYPRINT_DLL_DIRECTORIES` (`C:\msys64\mingw64\bin`) tanımlı. Testler: `python -m pytest`; örnek rapor: `python -m analiz.rapor 20260310-gunduz` (çıktı `raporlar/cikti/`); servis: `uvicorn analiz.servis:uygulama` (deneme sayfası `/docs`). `vardiya_raporlari`'nda deneme satırları var (20260101-gunduz, 20260101-gece, 20260102-gunduz, 20260102-gece).
+- **Windows geliştirme ortamı:** WeasyPrint için MSYS2 + Pango kurulu, `WEASYPRINT_DLL_DIRECTORIES` (`C:\msys64\mingw64\bin`) tanımlı. Testler: `python -m pytest`; örnek rapor: `python -m analiz.rapor 20260310-gunduz` (çıktı `raporlar/cikti/`); servis: `uvicorn analiz.servis:uygulama` (deneme sayfası `/docs`). Veri üreteci `vardiya_raporlari`'nı boşaltır (eski raporlar eski veriyle üretilmişti); `python -m analiz.rapor` tabloya yazmaz, yalnızca servis yazar.
 - **Veritabanı kontrolleri (Windows):** kullanıcıya kontrol sorgusu pgAdmin'de çalıştırılacak düz SQL olarak verilir. PowerShell 5.1, `docker exec` argümanlarındaki iç içe çift tırnakları siler; `psql -c "..."` boş sonuç verir. Komut satırı gerekirse SQL argüman olarak değil stdin'den verilir: `"select ...;" | docker exec -i fire-postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'` (ASCII sorgularla denendi; Türkçe karakter PowerShell 5.1'de bozulabilir).
 - **Ertelenen:** README güncellemesi proje sonunda tek seferde yapılacak: p-kontrol → Laney p′, Plotly → matplotlib, "Veri üretimi" bölümünün koda karşı kontrolü, örnek rapor görseli, "rapor nasıl okunur" bölümü. README'ye o zamana kadar dokunulmaz.
 - **v2 ve sonrası:** kapsam, gizli gerçekler ve "bitti" ölçütleri `YOL_HARITASI.md`'de.
@@ -114,7 +119,8 @@ Bu klasör `docker-compose.yml` içinde konteynerin `/docker-entrypoint-initdb.d
 | Tablo | Kolonlar |
 |---|---|
 | `vardiyalar` | `vardiya_kodu` (PK, örnek `20260601-gunduz`), `tarih`, `vardiya_tipi` (gunduz/gece), `ekip` (A/B/C) |
-| `pres_calismalari` | `id` (PK), `vardiya_kodu` (FK), `pres` (P1/P2/P3), `urun_ailesi`, `kutuk_giris_kg`, `pres_cikis_kg`, `yapisal_fire_kg` |
+| `pres_calismalari` | `id` (PK), `vardiya_kodu` (FK), `pres` (P1/P2/P3), `urun_ailesi`, `kutuk_giris_kg`, `pres_cikis_kg`, `yapisal_fire_kg`, `rota` (v2: migration 003, 005'ten beri boş olamaz) |
+| `rota_asamalari` (v2, migration 003/004) | `rota`, `sira`, `asama`; PK (`rota`, `sira`), bir rota aynı aşamadan bir kez geçer |
 | `kusur_sebepleri` | `sebep_id` (PK), `asama`, `sebep_adi` |
 | `fire_kayitlari` | `id` (PK), `vardiya_kodu` (FK), `sebep_id` (FK), `kusurlu_kg` |
 | `vardiya_raporlari` | `id` (PK), `vardiya_kodu` (FK), `olusturma_zamani`, `durum`, `pdf_yolu` |
@@ -153,6 +159,7 @@ Veri üreteci sabit bir seed kullanır; aynı veri seti her çalıştırmada bir
 | Cephe | 1300 |
 | Küpeşte/hareketli cam | 900 |
 
+- Rota (son işlem) her pres çalışması için ürün ailesinden bağımsız seçilir: Toz boya %60, Ahşap desen %10, Eloksal %20, Polisaj %10. Rotaların aşamaları `rota_asamalari`'nda (004). Rota ayrı bir rastgele akıştan çekilir (`ROTA_TOHUMU = [42, 1]`); ana akış rota çekmediği için pres değerleri v1 ile aynıdır.
 - Pres çıkışı: `pres_cikis_kg = ideal_hiz × 11 saat × kullanim_orani`
   - 11 saat: 12 saatlik vardiyadan 60 dk mola düşülmüş süre.
   - `kullanim_orani` üniform %55-80. Bu oran kalıp değişimi, arıza ve yavaş çalışma gibi bütün kayıpları tek bir sayıda toplar.
@@ -160,11 +167,12 @@ Veri üreteci sabit bir seed kullanır; aynı veri seti her çalıştırmada bir
 - Yuvarlama: `pres_cikis_kg` ve `kutuk_giris_kg` 1 ondalık basamağa yuvarlanır. `yapisal_fire_kg` en son, ikisinin farkı olarak hesaplanır. Böylece kütle dengesi kısıtı yuvarlama yüzünden ihlal edilmez.
 
 ### fire_kayitlari
-- Her vardiyada, `kusur_sebepleri` tablosundaki 23 sebebin her biri için bir kayıt üretilir.
-- `kusurlu_kg = vardiyanın toplam pres çıkışı × sebep oranı × rastgele çarpan`, 1 ondalık basamağa yuvarlanır.
-  - Sebep oranı: aşama oranı, o aşamadaki sebep sayısına eşit bölünür.
-  - Rastgele çarpan: üniform 0,5-1,5.
-- Aşama oranları (pres çıkışına göre, toplam %5):
+- Her vardiyada, aşaması o vardiyada çalışan (en az bir pres çalışmasının rotasında bulunan) her sebep için bir kayıt üretilir. Aşama çalışmadıysa kayıt yazılmaz (0 değil).
+- `kusurlu_kg = sebebin aşamasına giren kg × sebep oranı × rastgele çarpan`, 1 ondalık basamağa yuvarlanır.
+  - Aşamaya giren kg: rotası o aşamadan geçen pres çalışmalarının `pres_cikis_kg` toplamı.
+  - Sebep oranı: aşama oranı ÷ aşamadan geçen rotaların toplam payı, sonra aşamadaki sebep sayısına eşit bölünür. Ölçekleme, aşamanın toplam pres çıkışına göre katkısını v1'deki gibi tutar (toplam ≈ %5).
+  - Rastgele çarpan: üniform 0,5-1,5. Kayıt yazılmasa da her (vardiya, sebep) çifti için çekilir; böylece ana akış v1 ile hizalı kalır.
+- Aşama oranları (aşamanın toplam pres çıkışına göre katkısı, toplam %5):
 
 | Aşama | Oran |
 |---|---|

@@ -47,6 +47,16 @@ def _eksenleri_sadelestir(eksen, yazi_boyutu: float = 8) -> None:
     eksen.set_axisbelow(True)
 
 
+def sinir_disi_noktalari(tablo: pd.DataFrame) -> tuple[list[int], list[int]]:
+    """Sınır dışı noktaların sıra numaraları: (üst sınırın üstündekiler, alt sınırın altındakiler).
+
+    tablo: kusur_fire_orani, ust_sinir ve sinir_disi kolonları; index 0'dan başlayan sıra.
+    """
+    disarida = tablo[tablo["sinir_disi"]]
+    ustte = disarida["kusur_fire_orani"] > disarida["ust_sinir"]
+    return list(disarida.index[ustte]), list(disarida.index[~ustte])
+
+
 def kontrol_grafigi_ciz(
     kontrol_tablosu: pd.DataFrame,
     genislik: float = 7.2,
@@ -77,11 +87,15 @@ def kontrol_grafigi_ciz(
     eksen.plot(x, tablo["kusur_fire_orani"] * 100, color=RENKLER["ana_veri"], linewidth=1.8,
                marker="o", markersize=3.5)
 
-    # Sınır dışı noktalar (kritik) ve raporlanan vardiya (vurgu halkası).
+    # Sınır dışı noktalar ve raporlanan vardiya (vurgu halkası). Kırmızı yalnızca üst sınır
+    # aşımı; alt sınırın altı sorun sayılmaz, belirgin gri (koyu kenarlı) çizilir.
     if sinirlar:
-        disarida = tablo[tablo["sinir_disi"]]
-        eksen.scatter(disarida.index, disarida["kusur_fire_orani"] * 100,
+        ustte, altta = sinir_disi_noktalari(tablo)
+        eksen.scatter(ustte, tablo.loc[ustte, "kusur_fire_orani"] * 100,
                       color=RENKLER["kritik"], s=40, zorder=3)
+        eksen.scatter(altta, tablo.loc[altta, "kusur_fire_orani"] * 100,
+                      color=RENKLER["yardimci"], edgecolors=RENKLER["ana_veri"],
+                      linewidths=0.8, s=40, zorder=3)
     eksen.scatter([son], [tablo["kusur_fire_orani"].iloc[-1] * 100], s=140,
                   facecolors="none", edgecolors=RENKLER["vurgu"], linewidths=1.8, zorder=4)
 
