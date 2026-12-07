@@ -43,10 +43,15 @@ def kusur_sebeplerini_oku(motor: Engine) -> pd.DataFrame:
     )
 
 
+def rota_asamalari_oku(motor: Engine) -> pd.DataFrame:
+    """Her rotanın aşamalarını sırasıyla okur."""
+    return pd.read_sql("select rota, sira, asama from rota_asamalari order by rota, sira", motor)
+
+
 def uretim_verilerini_oku(motor: Engine) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Bütün vardiyaların pres çalışmalarını ve fire kayıtlarını okur."""
     pres_calismalari = pd.read_sql(
-        "select vardiya_kodu, kutuk_giris_kg, pres_cikis_kg, yapisal_fire_kg"
+        "select vardiya_kodu, rota, kutuk_giris_kg, pres_cikis_kg, yapisal_fire_kg"
         " from pres_calismalari",
         motor,
     )

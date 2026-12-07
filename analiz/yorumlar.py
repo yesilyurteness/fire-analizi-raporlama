@@ -13,8 +13,8 @@ ESIT_ESIGI_ORAN = 0.0005   # 0,05 puandan küçük farklar "aynı düzeyde"
 
 
 def _ortalama(tablo: pd.DataFrame) -> float:
-    """Oran ortalaması toplamlardan: Σ kusurlu / Σ pres çıkışı."""
-    return tablo["kusurlu_kg"].sum() / tablo["pres_cikis_kg"].sum()
+    """Oran ortalaması toplamlardan: Σ kusurlu / Σ payda."""
+    return tablo["kusurlu_kg"].sum() / tablo["payda_kg"].sum()
 
 
 def alarm_ozeti(yeterli_gecmis: bool, toplam_sinir_disi: bool, sebep_alarm_sayisi: int) -> str:
@@ -40,7 +40,7 @@ def toplam_yorumu(tablo: pd.DataFrame) -> str:
     """Toplam kusur fire oranı grafiğinin yorumu.
 
     tablo: zaman sırasındaki son vardiyalar (son satır raporlanan vardiya);
-    kusur_fire_orani, alt_sinir, ust_sinir, sinir_disi, kusurlu_kg, pres_cikis_kg.
+    kusur_fire_orani, alt_sinir, ust_sinir, sinir_disi, kusurlu_kg, payda_kg.
     """
     son = tablo.iloc[-1]
     oran = yuzde(son["kusur_fire_orani"], 2)
@@ -76,13 +76,17 @@ def sebep_yorumu(tablo: pd.DataFrame, asama: str) -> str:
     """Alarm veren bir sebebin grafiğinin yorumu.
 
     tablo: o sebebin grafikte gösterilen, zaman sırasındaki son vardiyaları (son satır
-    raporlanan vardiya); tarih, vardiya_tipi, sinir_disi, kusurlu_kg, pres_cikis_kg.
+    raporlanan vardiya); tarih, vardiya_tipi, sinir_disi, kusurlu_kg, payda_kg.
     Alarm sayısı son 10 vardiyadan, "ne zamandan beri" ise bütün tablodan hesaplanır.
+
+    Tablonun satırları aşamanın çalıştığı vardiyalardır (rotaya özgü aşamalar her
+    vardiyada çalışmaz). Metinler bu yüzden "aşamanın çalıştığı ... vardiya" der; bu
+    ifade her vardiyada çalışan ortak aşamalar için de doğrudur.
     """
     tablo = tablo.reset_index(drop=True)
     disarida = tablo["sinir_disi"].tolist()
 
-    # 1. Kaç vardiyadır sınır dışı (sondan geriye kesintisiz) ve son 10'daki alarm sayısı.
+    # 1. Kaç kez üst üste sınır dışı (sondan geriye kesintisiz) ve son 10'daki alarm sayısı.
     ardisik = 0
     for deger in reversed(disarida):
         if not deger:
@@ -91,14 +95,15 @@ def sebep_yorumu(tablo: pd.DataFrame, asama: str) -> str:
     son10 = tablo.tail(SON_VARDIYA_SAYISI)
     alarm_sayisi = int(son10["sinir_disi"].sum())
 
-    bas = (f"Üst üste {ardisik} vardiyadır sınır dışı" if ardisik >= 2
+    bas = (f"Üst üste {ardisik} kez sınır dışı" if ardisik >= 2
            else "Bu vardiyada sınır dışı")
+    pencere = f"aşamanın çalıştığı son {SON_VARDIYA_SAYISI} vardiya"
     if alarm_sayisi == 1:
-        devam = "son 10 vardiyadaki ilk alarm; tekrar edip etmediği izlenmeli"
+        devam = f"{pencere}daki ilk alarm; tekrar edip etmediği izlenmeli"
     elif alarm_sayisi == 2:
-        devam = "son 10 vardiyadaki 2. alarm; tekrar edip etmediği izlenmeli"
+        devam = f"{pencere}daki 2. alarm; tekrar edip etmediği izlenmeli"
     else:
-        devam = f"son 10 vardiyada {alarm_sayisi} alarm: sapma tekrarlıyor, tek seferlik değil"
+        devam = f"{pencere}da {alarm_sayisi} alarm: sapma tekrarlıyor, tek seferlik değil"
     cumleler = [f"{bas}, {devam}."]
 
     # 2. Ne zamandan beri, kaç kat: başlangıç = tablodaki (grafikte görünen pencere) ilk alarm.
@@ -114,7 +119,7 @@ def sebep_yorumu(tablo: pd.DataFrame, asama: str) -> str:
             ilk = tablo.loc[baslangic]
             tip = VARDIYA_ADLARI[ilk["vardiya_tipi"]].lower()
             zaman = f"{gun_ay(ilk['tarih'])} {tip} vardiyasından bu yana ortalama oran"
-        cumleler.append(f"{zaman} {yuzde(a, 2)}; önceki {len(oncesi)} vardiyanın "
+        cumleler.append(f"{zaman} {yuzde(a, 2)}; aşamanın çalıştığı önceki {len(oncesi)} vardiyanın "
                         f"ortalamasının ({yuzde(b, 2)}) {sayi(a / b, 1)} katı.")
 
     # 3. Genel eylem önerisi: yalnızca alarm tekrarlıyorsa.

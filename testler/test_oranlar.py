@@ -3,7 +3,7 @@
 import pandas as pd
 import pytest
 
-from analiz.oranlar import vardiya_oranlarini_hesapla
+from analiz.oranlar import asamaya_giren_kg_hesapla, vardiya_oranlarini_hesapla
 
 
 def pres_tablosu(satirlar):
@@ -73,3 +73,44 @@ def test_vardiyalar_karismaz():
     assert sonuc.loc["V2", "yapisal_fire_orani"] == pytest.approx(0.20)
     assert sonuc.loc["V2", "kusur_fire_orani"] == pytest.approx(0.0625)
     assert sonuc.loc["V2", "randiman"] == pytest.approx(0.75)
+
+
+# --- Aşamaya giren kg ------------------------------------------------------------------
+
+# Testlik iki kısa rota: ikisi de Pres ve Paketleme'den geçer, son işlemleri farklı.
+ROTA_ASAMALARI = pd.DataFrame(
+    [("Boya", 1, "Pres"), ("Boya", 2, "Toz boya"), ("Boya", 3, "Paketleme"),
+     ("Parlatma", 1, "Pres"), ("Parlatma", 2, "Polisaj"), ("Parlatma", 3, "Paketleme")],
+    columns=["rota", "sira", "asama"],
+)
+
+
+def test_asamaya_giren_kg():
+    # V1: iki boya çalışması (600 + 400) ve bir parlatma (300). V2: yalnızca parlatma (700).
+    pres = pd.DataFrame({
+        "vardiya_kodu": ["V1", "V1", "V1", "V2"],
+        "rota": ["Boya", "Boya", "Parlatma", "Parlatma"],
+        "pres_cikis_kg": [600.0, 400.0, 300.0, 700.0],
+    })
+
+    sonuc = asamaya_giren_kg_hesapla(pres, ROTA_ASAMALARI).set_index(["vardiya_kodu", "asama"])
+
+    giren = sonuc["asamaya_giren_kg"]
+    assert giren[("V1", "Pres")] == 1300          # her rotanın çıkışı
+    assert giren[("V1", "Paketleme")] == 1300
+    assert giren[("V1", "Toz boya")] == 1000      # yalnızca boya rotası
+    assert giren[("V1", "Polisaj")] == 300
+    assert giren[("V2", "Polisaj")] == 700
+    # V2'de boya rotası yok: Toz boya satırı hiç yok (0 değil).
+    assert ("V2", "Toz boya") not in giren.index
+    assert len(sonuc) == 7
+
+
+def test_rotasi_bos_pres_calismasi_hata_verir():
+    pres = pd.DataFrame({
+        "vardiya_kodu": ["V1", "V1"],
+        "rota": ["Boya", None],
+        "pres_cikis_kg": [600.0, 400.0],
+    })
+    with pytest.raises(ValueError, match="Rotası boş"):
+        asamaya_giren_kg_hesapla(pres, ROTA_ASAMALARI)

@@ -142,7 +142,8 @@ def test_sicrama_alarm_ve_fazla_fire():
     assert veri["alarmlar"][0]["fazla_fire_kg"] == pytest.approx(80 - 750 / 22)   # ≈ 45,9 kg
     # Yorumlar rapora bağlı: toplam grafiğin ve sebep grafiğinin altında.
     assert veri["toplam_yorumu"].startswith("Bu vardiyanın kusur fire oranı (%12,24) üst sınırın")
-    assert veri["alarmlar"][0]["yorum"].startswith("Bu vardiyada sınır dışı, son 10 vardiyadaki ilk alarm")
+    assert veri["alarmlar"][0]["yorum"].startswith(
+        "Bu vardiyada sınır dışı, aşamanın çalıştığı son 10 vardiyadaki ilk alarm")
     # Pareto'da alarm, aşamanın etiketine not olarak düşer.
     assert veri["pareto"]["alarm_notu"].tolist() == ["(alarm: kabarcık)", ""]
 
@@ -152,7 +153,8 @@ def test_son_10_vardiyadaki_alarm_sayisi():
     veri = rapor(21, {1: iki_sicrama, 2: DUZENLI})
 
     assert veri["alarmlar"][0]["son_alarm_sayisi"] == 2
-    assert veri["durum"]["metin"].endswith("kabarcık kontrol dışı, son 10 vardiyada 2. kez.")
+    assert veri["durum"]["metin"].endswith(
+        "kabarcık kontrol dışı, bu aşamanın çalıştığı son 10 vardiyada 2. kez.")
 
 
 def test_en_fazla_uc_sebep_grafigi():
@@ -162,6 +164,70 @@ def test_en_fazla_uc_sebep_grafigi():
     assert len(veri["sebep_grafikleri"]) == 3
     assert veri["grafiksiz_alarm_sayisi"] == 1
     assert veri["alarm_ozeti"] == "toplam fire + 4 sebep kontrol dışı"
+
+
+# --- Rotalar: aşamanın çalışmadığı vardiyalar ---------------------------------------
+
+def asamasiz_rota_ekle(pres, fire, sebepler, rota_asamalari, asama, vardiya_kodlari):
+    """Verilen vardiyaların pres çalışmalarını, `asama`dan geçmeyen bir rotaya alır.
+
+    O aşamanın sebeplerinin bu vardiyalardaki kayıtları da silinir (aşama çalışmadı).
+    """
+    yeni_rota = f"{asama}siz"
+    rota_asamalari = pd.concat(
+        [rota_asamalari, rota_asamalari[rota_asamalari["asama"] != asama].assign(rota=yeni_rota)],
+        ignore_index=True,
+    )
+    pres = pres.copy()
+    pres.loc[pres["vardiya_kodu"].isin(vardiya_kodlari), "rota"] = yeni_rota
+    asama_sebepleri = sebepler.loc[sebepler["asama"] == asama, "sebep_id"]
+    fire = fire[~(fire["sebep_id"].isin(asama_sebepleri) & fire["vardiya_kodu"].isin(vardiya_kodlari))]
+    return pres, fire, rota_asamalari
+
+
+def test_asama_calismadiysa_onceki_vardiyanin_alarmi_gosterilmez():
+    # Eloksal – askı izi (sebep 4): 20. sıradaki vardiyada sıçrama.
+    kodlar, vardiyalar, pres, fire, sebepler, rota = ornek_veri(
+        {1: DUZENLI, 4: [30, 34] * 10 + [80, 30]})
+    # Kontrol: sıçrama kendi vardiyasının raporunda alarm veriyor.
+    onceki = rapor_verisi_hazirla(kodlar[20], vardiyalar, pres, fire, sebepler, rota)
+    assert "askı izi" in [a["sebep_adi"] for a in onceki["alarmlar"]]
+
+    # 21. vardiyada eloksal çalışmadı: askı izi tablosunun son satırı 20. vardiyadır.
+    pres, fire, rota = asamasiz_rota_ekle(pres, fire, sebepler, rota, "Eloksal", [kodlar[21]])
+    veri = rapor_verisi_hazirla(kodlar[21], vardiyalar, pres, fire, sebepler, rota)
+
+    assert "askı izi" not in [a["sebep_adi"] for a in veri["alarmlar"]]
+
+
+def test_fazla_fire_asamaya_giren_kg_ile_hesaplanir():
+    kodlar, vardiyalar, pres, fire, sebepler, rota = ornek_veri()   # kabarcık 21. vardiyada 80 kg
+    # 21. vardiyaya toz boyadan geçmeyen ikinci bir pres çalışması (850 kg) eklenir:
+    # vardiyanın pres çıkışı 1700 kg, toz boyaya giren yine 850 kg.
+    boyasiz = rota[rota["asama"] != "Toz boya"].assign(rota="Boyasız")
+    ek = pd.DataFrame({"vardiya_kodu": [kodlar[21]], "rota": ["Boyasız"], "kutuk_giris_kg": [1000.0],
+                       "pres_cikis_kg": [850.0], "yapisal_fire_kg": [150.0]})
+    veri = rapor_verisi_hazirla(kodlar[21], vardiyalar, pd.concat([pres, ek], ignore_index=True),
+                                fire, sebepler, pd.concat([rota, boyasiz], ignore_index=True))
+
+    kabarcik = next(a for a in veri["alarmlar"] if a["sebep_adi"] == "kabarcık")
+    # Merkez = 750 / (22 · 850); beklenen = merkez × 850 = 750 / 22.
+    # (Pres çıkışıyla hesaplansaydı 80 − 750 / 11 ≈ 11,8 kg olurdu.)
+    assert kabarcik["fazla_fire_kg"] == pytest.approx(80 - 750 / 22)
+
+
+def test_sebep_basina_en_az_20_nokta():
+    # Kabarcık ve askı izi aynı sıçramalı veriye sahip; ama eloksal ilk 5 vardiyada
+    # çalışmadı: askı izinin 17 noktası var (< 20), alarm vermez. Kabarcığın 22 noktası var.
+    kodlar, vardiyalar, pres, fire, sebepler, rota = ornek_veri(
+        {1: SICRAMALI, 2: DUZENLI, 4: SICRAMALI})
+    pres, fire, rota = asamasiz_rota_ekle(pres, fire, sebepler, rota, "Eloksal", kodlar[:5])
+
+    veri = rapor_verisi_hazirla(kodlar[21], vardiyalar, pres, fire, sebepler, rota)
+
+    adlar = [a["sebep_adi"] for a in veri["alarmlar"]]
+    assert "kabarcık" in adlar
+    assert "askı izi" not in adlar
 
 
 # --- Durum bandı (kurallar) --------------------------------------------------------
@@ -184,12 +250,13 @@ def test_durum_dikkat_tek_sebep():
     durum = durum_bandi_olustur(True, NORMAL_TOPLAM, [alarm("Toz boya", "kabarcık", 4)])
     assert durum["seviye"] == "dikkat"
     assert durum["simge"] == "▲"
-    assert durum["metin"] == "Toplam fire normal; Toz boya – kabarcık kontrol dışı, son 10 vardiyada 4. kez."
+    assert durum["metin"] == ("Toplam fire normal; Toz boya – kabarcık kontrol dışı, "
+                              "bu aşamanın çalıştığı son 10 vardiyada 4. kez.")
 
 
 def test_durum_dikkat_ilk_kez():
     durum = durum_bandi_olustur(True, NORMAL_TOPLAM, [alarm("Toz boya", "kabarcık", 1)])
-    assert durum["metin"].endswith("son 10 vardiyada ilk kez.")
+    assert durum["metin"].endswith("bu aşamanın çalıştığı son 10 vardiyada ilk kez.")
 
 
 def test_durum_dikkat_uc_sebep():

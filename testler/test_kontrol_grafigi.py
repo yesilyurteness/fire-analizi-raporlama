@@ -26,7 +26,7 @@ def veri_tablosu(vardiyalar, kusurlu_listesi, n=100):
     return pd.DataFrame({
         "vardiya_kodu": vardiyalar["vardiya_kodu"][: len(kusurlu_listesi)],
         "kusurlu_kg": kusurlu_listesi,
-        "pres_cikis_kg": n,
+        "payda_kg": n,
     })
 
 
@@ -76,23 +76,31 @@ def test_alt_sinir_sifirin_altina_inmez():
 
 
 def sebep_testi_verisi():
-    """7 vardiya, n = 100, iki sebep içeren küçük bir veri seti hazırlar."""
+    """7 vardiya, iki sebep içeren küçük bir veri seti hazırlar.
+
+    Sebep 1 "A" aşamasında, sebep 2 "B" aşamasında; iki aşamaya da her vardiyada 100 kg girer.
+    """
     vardiyalar = ardisik_vardiyalar(4)
     kodlar = list(vardiyalar["vardiya_kodu"][:7])
-    uretim = pd.DataFrame({"vardiya_kodu": kodlar, "pres_cikis_kg": 100})
+    asamaya_giren = pd.DataFrame({
+        "vardiya_kodu": kodlar * 2,
+        "asama": ["A"] * 7 + ["B"] * 7,
+        "asamaya_giren_kg": 100.0,
+    })
+    sebepler = pd.DataFrame({"sebep_id": [1, 2], "asama": ["A", "B"]})
     fire = pd.DataFrame({
         "vardiya_kodu": kodlar * 2,
         "sebep_id": [1] * 7 + [2] * 7,
         "kusurlu_kg": [30, 50, 50, 50, 50, 50, 70]     # sebep 1
                     + [50, 55, 45, 50, 50, 55, 45],    # sebep 2
     })
-    return fire, uretim, vardiyalar
+    return fire, asamaya_giren, sebepler, vardiyalar
 
 
 def test_sebep_bazinda_her_sebep_ayri_hesaplanir():
-    fire, uretim, vardiyalar = sebep_testi_verisi()
+    fire, asamaya_giren, sebepler, vardiyalar = sebep_testi_verisi()
 
-    sonuc = sebep_bazinda_laney_p(fire, uretim, vardiyalar)
+    sonuc = sebep_bazinda_laney_p(fire, asamaya_giren, sebepler, vardiyalar)
 
     assert len(sonuc) == 7 * 2
     sebep1 = sonuc[sonuc["sebep_id"] == 1]
@@ -106,12 +114,43 @@ def test_sebep_bazinda_her_sebep_ayri_hesaplanir():
 
 
 def test_kaydi_olmayan_vardiya_sifir_sayilir():
-    fire, uretim, vardiyalar = sebep_testi_verisi()
-    # Sebep 2'nin 20260102-gece vardiyasındaki kaydını sil.
+    fire, asamaya_giren, sebepler, vardiyalar = sebep_testi_verisi()
+    # Sebep 2'nin 20260102-gece vardiyasındaki kaydını sil (aşama B o vardiyada çalıştı).
     eksik = fire[~((fire["sebep_id"] == 2) & (fire["vardiya_kodu"] == "20260102-gece"))]
 
-    sonuc = sebep_bazinda_laney_p(eksik, uretim, vardiyalar)
+    sonuc = sebep_bazinda_laney_p(eksik, asamaya_giren, sebepler, vardiyalar)
 
     sebep2 = sonuc[sonuc["sebep_id"] == 2].set_index("vardiya_kodu")
     assert len(sebep2) == 7   # vardiya sonuçtan düşmedi
     assert sebep2.loc["20260102-gece", "kusur_fire_orani"] == 0
+
+
+def test_asamanin_calismadigi_vardiya_grafige_girmez():
+    fire, asamaya_giren, sebepler, vardiyalar = sebep_testi_verisi()
+    # 20260102-gece vardiyasında B aşamasından profil geçmedi. Fire kaydı yine de
+    # dursa bile (tutarsız veri) o vardiya sebep 2'nin grafiğine girmemeli.
+    calismadi = (asamaya_giren["asama"] == "B") & (asamaya_giren["vardiya_kodu"] == "20260102-gece")
+
+    sonuc = sebep_bazinda_laney_p(fire, asamaya_giren[~calismadi], sebepler, vardiyalar)
+
+    sebep1 = sonuc[sonuc["sebep_id"] == 1]
+    sebep2 = sonuc[sonuc["sebep_id"] == 2]
+    assert len(sebep1) == 7                                  # A her vardiyada çalıştı
+    assert len(sebep2) == 6                                  # 0 sayılmadı, hiç girmedi
+    assert "20260102-gece" not in set(sebep2["vardiya_kodu"])
+    # Kalan 6 vardiya: 50, 55, 45, 50, 55, 45 → p̄ = 300 / 600 = 0,5 (0 sayılsaydı 0,43 olurdu)
+    assert sebep2["merkez_cizgi"].iloc[0] == pytest.approx(0.5)
+
+
+def test_her_sebebin_paydasi_kendi_asamasina_giren_kg():
+    fire, asamaya_giren, sebepler, vardiyalar = sebep_testi_verisi()
+    # B aşamasına her vardiyada 200 kg girsin; A 100 kg'da kalsın.
+    asamaya_giren.loc[asamaya_giren["asama"] == "B", "asamaya_giren_kg"] = 200.0
+
+    sonuc = sebep_bazinda_laney_p(fire, asamaya_giren, sebepler, vardiyalar)
+
+    sebep1 = sonuc[sonuc["sebep_id"] == 1]
+    sebep2 = sonuc[sonuc["sebep_id"] == 2]
+    assert sebep1["kusur_fire_orani"].iloc[0] == pytest.approx(30 / 100)
+    assert sebep2["kusur_fire_orani"].iloc[0] == pytest.approx(50 / 200)
+    assert (sebep2["payda_kg"] == 200).all()

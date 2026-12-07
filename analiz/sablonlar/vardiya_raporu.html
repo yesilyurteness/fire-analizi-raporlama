@@ -121,7 +121,7 @@
     </tr>
     {% endfor %}
   </table>
-  <div class="aciklama">Fazla fire: kusurlu kg − merkez çizgi × pres çıkışı. Son {{ son_vardiya_sayisi }} vardiyadaki alarmlar bu raporun sınırlarıyla sayılmıştır.</div>
+  <div class="aciklama">Oran ve fazla fire, sebebin aşamasına giren kg'a göredir. Son {{ son_vardiya_sayisi }} vardiya: aşamanın çalıştığı son {{ son_vardiya_sayisi }} vardiya, bu raporun sınırlarıyla.</div>
 {% else %}
   <p class="bilgi">Bu vardiyada sebep bazında alarm yok.</p>
 {% endif %}
@@ -143,7 +143,7 @@
 
 {% for a in sebep_grafikleri %}
 <section>
-  <h2>{{ a.asama }} – {{ a.sebep_adi }}: Laney p′ kontrol grafiği (son {{ grafik_vardiya_sayisi }} vardiya)</h2>
+  <h2>{{ a.asama }} – {{ a.sebep_adi }}: Laney p′ kontrol grafiği (aşamanın çalıştığı son {{ grafik_vardiya_sayisi }} vardiya)</h2>
   <img src="data:image/png;base64,{{ grafikler.sebepler[loop.index0] }}" alt="{{ a.sebep_adi }} kontrol grafiği">
   <div class="yorum">{{ a.yorum }}</div>
   {% if loop.last and grafiksiz_alarm_sayisi > 0 %}

@@ -8,13 +8,14 @@ import pandas as pd
 
 from analiz.bicim import VARDIYA_ADLARI, tarih_metni, yuzde
 from analiz.kontrol_grafigi import laney_p_hesapla, sebep_bazinda_laney_p, zaman_sirasina_diz
-from analiz.oranlar import vardiya_oranlarini_hesapla
+from analiz.oranlar import asamaya_giren_kg_hesapla, vardiya_oranlarini_hesapla
 from analiz.yorumlar import (
     SON_VARDIYA_SAYISI, alarm_ozeti, pareto_yorumu, sebep_yorumu, sinirsiz_toplam_yorumu,
     toplam_yorumu,
 )
 
-EN_AZ_GECMIS = 20                 # sınır hesabı için en az vardiya (raporlanan dahil)
+EN_AZ_GECMIS = 20                 # sınır hesabı için en az vardiya (raporlanan dahil);
+                                  # sebep grafiğinde: aşamanın çalıştığı en az vardiya
 KARSILASTIRMA_VARDIYA_SAYISI = 30 # özet kutularındaki ortalama: önceki 30 vardiya
 GRAFIK_VARDIYA_SAYISI = 30        # kontrol grafiklerinde gösterilen son vardiya sayısı
 EN_FAZLA_SEBEP_GRAFIGI = 3        # 2 sayfaya sığması için gösterilen sebep grafiği sayısı
@@ -103,7 +104,8 @@ def _sebep_metni(alarmlar: list[dict]) -> str | None:
     if len(alarmlar) == 1:
         kez = alarmlar[0]["son_alarm_sayisi"]
         tekrar = "ilk kez" if kez == 1 else f"{kez}. kez"
-        return f"{adlar[0]} kontrol dışı, son {SON_VARDIYA_SAYISI} vardiyada {tekrar}"
+        return (f"{adlar[0]} kontrol dışı, bu aşamanın çalıştığı son {SON_VARDIYA_SAYISI} "
+                f"vardiyada {tekrar}")
     if len(alarmlar) == 2:
         return f"{adlar[0]} ve {adlar[1]} kontrol dışı"
     return f"{adlar[0]}, {adlar[1]} ve {len(alarmlar) - 2} sebep daha kontrol dışı"
@@ -177,6 +179,7 @@ def rapor_verisi_hazirla(
     pres_calismalari: pd.DataFrame,
     fire_kayitlari: pd.DataFrame,
     kusur_sebepleri: pd.DataFrame,
+    rota_asamalari: pd.DataFrame,
 ) -> dict:
     """Bir vardiyanın raporunda gösterilecek bütün değerleri hazırlar.
 
@@ -212,24 +215,31 @@ def rapor_verisi_hazirla(
     toplam = None
 
     if veri["yeterli_gecmis"]:
-        uretim = oranlar.reset_index()
-
-        # Toplam kusur fire oranı (son satır raporlanan vardiya).
+        # Toplam kusur fire oranı: payda vardiyanın toplam pres çıkışı (son satır raporlanan vardiya).
+        uretim = oranlar.reset_index().rename(columns={"pres_cikis_kg": "payda_kg"})
         toplam_tablo = laney_p_hesapla(uretim, gecmis)
         toplam = toplam_tablo.iloc[-1].to_dict()
         veri["toplam_sinir_disi"] = bool(toplam["sinir_disi"])
         veri["kontrol_tablosu"] = toplam_tablo.tail(GRAFIK_VARDIYA_SAYISI)
         veri["toplam_yorumu"] = toplam_yorumu(veri["kontrol_tablosu"])
 
-        # Sebep bazında: bu vardiyada sınır dışı olan sebepler.
-        sebep_tablo = sebep_bazinda_laney_p(fire_kayitlari, uretim, gecmis)
-        pres_cikis = oranlar.loc[vardiya_kodu, "pres_cikis_kg"]
+        # Sebep bazında: payda sebebin aşamasına giren kg; bu vardiyada sınır dışı olan sebepler.
+        asamaya_giren = asamaya_giren_kg_hesapla(pres_calismalari, rota_asamalari)
+        sebep_tablo = sebep_bazinda_laney_p(fire_kayitlari, asamaya_giren, kusur_sebepleri, gecmis)
         bu_kg = sebep_kg.set_index("sebep_id")["kusurlu_kg"]
         sebep_adlari = kusur_sebepleri.set_index("sebep_id")
 
         alarmlar = []
         for sebep_id, tablo in sebep_tablo.groupby("sebep_id"):
-            son = tablo.iloc[-1]   # her sebebin tablosu zaman sırasında; son satır bu vardiya
+            son = tablo.iloc[-1]   # her sebebin tablosu zaman sırasında
+            # Aşama bu vardiyada çalışmadıysa son satır önceki bir vardiyadır: o
+            # vardiyanın alarmı bu raporda gösterilmez.
+            if son["vardiya_kodu"] != vardiya_kodu:
+                continue
+            # Toplamdaki 20 vardiya kuralı her sebebe kendi nokta sayısıyla uygulanır
+            # (polisaj gibi aşamalar vardiyaların ancak bir kısmında çalışır).
+            if len(tablo) < EN_AZ_GECMIS:
+                continue
             if not son["sinir_disi"]:
                 continue
             asama = sebep_adlari.loc[sebep_id, "asama"]
@@ -242,7 +252,8 @@ def rapor_verisi_hazirla(
                 "alt_sinir": son["alt_sinir"],
                 "ust_sinir": son["ust_sinir"],
                 # Merkez çizgide beklenen fireye göre fazlası (alt sınır alarmında negatif).
-                "fazla_fire_kg": bu_kg.get(sebep_id, 0.0) - son["merkez_cizgi"] * pres_cikis,
+                # son["payda_kg"]: bu vardiyada sebebin aşamasına giren kg.
+                "fazla_fire_kg": bu_kg.get(sebep_id, 0.0) - son["merkez_cizgi"] * son["payda_kg"],
                 # Bu raporun sınırlarıyla, raporlanan vardiya dahil son 10 vardiyada alarm sayısı.
                 "son_alarm_sayisi": int(tablo["sinir_disi"].tail(SON_VARDIYA_SAYISI).sum()),
                 "grafik_tablosu": grafik_tablosu,

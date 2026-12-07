@@ -29,3 +29,26 @@ def vardiya_oranlarini_hesapla(
     sonuc["kusur_fire_orani"] = sonuc["kusurlu_kg"] / sonuc["pres_cikis_kg"]
     sonuc["randiman"] = sonuc["saglam_urun_kg"] / sonuc["kutuk_giris_kg"]
     return sonuc
+
+
+def asamaya_giren_kg_hesapla(
+    pres_calismalari: pd.DataFrame,
+    rota_asamalari: pd.DataFrame,
+) -> pd.DataFrame:
+    """Her vardiya ve aşama için o aşamaya giren profil miktarını (kg) hesaplar.
+
+    Bir pres çalışmasının çıkışı, rotasındaki bütün aşamalardan geçer. Dönen
+    tabloda vardiya_kodu, asama ve asamaya_giren_kg kolonları vardır; aşamadan
+    profil geçmeyen vardiyanın o aşama için satırı yoktur.
+    Basitleştirme: önceki aşamalarda ayrılan fire (%1-2) düşülmez.
+    """
+    if pres_calismalari["rota"].isna().any():
+        # Rotası bilinmeyen çıkış hiçbir aşamaya bağlanamaz; sessizce düşürülürse
+        # sebep oranları yanlış hesaplanır.
+        raise ValueError("Rotası boş pres çalışması var; aşamaya giren kg hesaplanamaz.")
+
+    gecisler = pres_calismalari[["vardiya_kodu", "rota", "pres_cikis_kg"]].merge(
+        rota_asamalari[["rota", "asama"]], on="rota"
+    )
+    return (gecisler.groupby(["vardiya_kodu", "asama"], as_index=False)["pres_cikis_kg"].sum()
+            .rename(columns={"pres_cikis_kg": "asamaya_giren_kg"}))

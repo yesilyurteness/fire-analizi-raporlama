@@ -67,7 +67,8 @@ def pdf_olustur(veri: dict, cikti_yolu: Path) -> Path:
 
 if __name__ == "__main__":
     from analiz.veri_okuma import (
-        kusur_sebeplerini_oku, motor_olustur, uretim_verilerini_oku, vardiyalari_oku,
+        kusur_sebeplerini_oku, motor_olustur, rota_asamalari_oku, uretim_verilerini_oku,
+        vardiyalari_oku,
     )
 
     vardiya_kodu = sys.argv[1]
@@ -75,7 +76,7 @@ if __name__ == "__main__":
     pres_calismalari, fire_kayitlari = uretim_verilerini_oku(motor)
     veri = rapor_verisi_hazirla(
         vardiya_kodu, vardiyalari_oku(motor), pres_calismalari, fire_kayitlari,
-        kusur_sebeplerini_oku(motor),
+        kusur_sebeplerini_oku(motor), rota_asamalari_oku(motor),
     )
     yol = pdf_olustur(veri, CIKTI_KLASORU / f"{vardiya_kodu}.pdf")
     print(f"Rapor oluşturuldu: {yol}")

@@ -2,6 +2,8 @@
 
 Her vardiyada tek pres çalışır: kütük 1000, çıkış 850, yapısal fire 150 kg.
 Kusurlu kg değerleri sebep başına liste olarak verilir (zaman sırasıyla).
+Pres çalışmalarının rotası, buradaki bütün aşamalardan geçen tek bir test rotasıdır:
+her sebebin paydası (aşamaya giren kg) vardiyanın pres çıkışına (850) eşittir.
 """
 
 from datetime import date
@@ -15,6 +17,7 @@ SEBEP_ADLARI = {
     4: ("Eloksal", "askı izi"),
     5: ("Paketleme", "taşıma hasarı"),
 }
+TEST_ROTASI = "Test"
 DUZENLI = [20, 24] * 11                # 22 vardiya, alarm vermez
 SICRAMALI = [30, 34] * 10 + [30, 80]   # 22 vardiya, son vardiyada sıçrama
 
@@ -22,7 +25,8 @@ SICRAMALI = [30, 34] * 10 + [30, 80]   # 22 vardiya, son vardiyada sıçrama
 def ornek_veri(sebep_degerleri: dict | None = None, gun_sayisi: int = 11):
     """1 Ocak'tan başlayarak gun_sayisi × 2 vardiyalık veri hazırlar.
 
-    Dönüş: (vardiya kodları, vardiyalar, pres_calismalari, fire_kayitlari, kusur_sebepleri)
+    Dönüş: (vardiya kodları, vardiyalar, pres_calismalari, fire_kayitlari, kusur_sebepleri,
+            rota_asamalari)
     """
     if sebep_degerleri is None:
         sebep_degerleri = {1: SICRAMALI, 2: DUZENLI}
@@ -36,7 +40,7 @@ def ornek_veri(sebep_degerleri: dict | None = None, gun_sayisi: int = 11):
     kodlar = list(vardiyalar["vardiya_kodu"])
 
     pres = pd.DataFrame({
-        "vardiya_kodu": kodlar, "kutuk_giris_kg": 1000.0,
+        "vardiya_kodu": kodlar, "rota": TEST_ROTASI, "kutuk_giris_kg": 1000.0,
         "pres_cikis_kg": 850.0, "yapisal_fire_kg": 150.0,
     })
     fire = pd.DataFrame(
@@ -49,4 +53,8 @@ def ornek_veri(sebep_degerleri: dict | None = None, gun_sayisi: int = 11):
         [(sebep_id, *SEBEP_ADLARI[sebep_id]) for sebep_id in sebep_degerleri],
         columns=["sebep_id", "asama", "sebep_adi"],
     )
-    return kodlar, vardiyalar, pres, fire, sebepler
+    asamalar = list(dict.fromkeys(asama for asama, _ in SEBEP_ADLARI.values()))
+    rota_asamalari = pd.DataFrame({
+        "rota": TEST_ROTASI, "sira": range(1, len(asamalar) + 1), "asama": asamalar,
+    })
+    return kodlar, vardiyalar, pres, fire, sebepler, rota_asamalari
