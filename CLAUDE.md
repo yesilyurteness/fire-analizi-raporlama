@@ -52,9 +52,14 @@ v2 kararları:
 
 - **Son işlem rotası ürün ailesinden bağımsız bir pay:** her pres çalışmasının rotası (toz boya / eloksal / polisaj) ürün ailesine bağlı değil, ayrı bir payla seçilir.
 - **Kapasite kaybı ayrı gösterge:** kapasite kaybı (sabit maliyetler, "fırsat maliyeti") değişken kayıpla toplanmaz, ayrı gösterilir.
-- **CI:** `.github/workflows/testler.yml`, main'e push ve PR'da Ubuntu + Python 3.14 + Pango paketleriyle `python -m pytest`. Hiçbir test veritabanı istemez. Migration'ları sınayan CI işi ilk gerçek migration (parametre tablosu) ile eklenecek.
+- **CI:** `.github/workflows/testler.yml`, main'e push ve PR'da Ubuntu + Python 3.14 + Pango paketleriyle `python -m pytest`. Hiçbir test veritabanı istemez. İkinci iş `migrasyon`: GitHub'ın `postgres:17` servisinde 01/02 + bütün migration'lar, ikinci çalışmada "Bekleyen migration yok", ve parametrelerin 2026-01-01 – 2026-06-30 arasında boşluksuz olduğu kontrol edilir.
 - **Migration:** Alembic değil, düz SQL + kendi uygulayıcımız (`veritabani/migrasyon_uygula.py`); takip tablosu `sema_surumleri`, uygulayıcı oluşturur. Her dosya kendi transaction'ında; hata olursa geri alınır, sonraki dosyalara geçilmez, çıkış kodu 1.
 - **`migrasyon` servisi:** Compose'da tek seferlik servis, `analiz` imajıyla `python -m veritabani.migrasyon_uygula` çalıştırır; `analiz` `service_completed_successfully` ile ona bağlı (migration başarısızsa analiz başlamaz). Ortam değişkenleri `analiz` ile aynı, bilinçli olarak tekrar yazıldı. Dockerfile `veritabani/`'yı da kopyalar.
+- **Parametre tablosu (`001_parametreler.sql`, değerler `002_parametre_degerleri.sql`):** parametre `ad` + `asama` ile tanımlanır (`asama` boş değil; tesis geneli için `'Tesis geneli'`). Geçerlilik yarı açık `[başlangıç, bitiş)`, `bitis` boşsa hâlâ geçerli; çakışmayı `btree_gist` exclusion kısıtı engeller, boşluğu CI kontrolü yakalar. Değer seçimi vardiyanın `tarih`'ine göre. Değer değişikliği yeni migration'la: eski satırın `bitis`'i kapatılır, yeni dönem eklenir. Birimler aşamaya giren 1 kg metal başına; doğalgaz kWh (1 Sm³ = 10,64 kWh; IPCC alt ısıl değer farkı ~%10 yok sayıldı).
+- **Gizli gerçek (gerçek olay):** 4 Nisan 2026'dan itibaren sanayi doğalgazına %18,61, orta gerilim sanayi elektriğine %5,8 zam; taban fiyatlar varsayım.
+- **Emisyon:** elektrik 0,478 kg CO2-eşd./kWh (ETKB 2022, dağıtım hattından bağlı tüketim noktası; 0,442 üretim faktörüdür, kullanılmaz). CBAM göstergesinde metallerde dolaylı (elektrik) emisyon sayılmaz.
+- **Hurda:** TL'de net malzeme kaybı = kütük fiyatı − hurda değeri. Geri ergitme enerjisi ve ergitme kaybı TL'ye girmez (hurda fiyatının içinde); enerji/CO2 göstergelerinde "tedarik zincirinde" etiketiyle görünür.
+- **Rota payları** veri üretecinin kodunda kalır (parametre tablosunda değil).
 - **Healthcheck `-h localhost`:** ilk kurulumda 01/02'yi çalıştıran geçici sunucu yalnızca Unix soketini dinler; `-h` olmadan o sırada "healthy" denir ve TCP ile bağlanan `migrasyon` reddedilir.
 
 v1 kararları ve gerekçeleri:
@@ -113,6 +118,8 @@ Bu klasör `docker-compose.yml` içinde konteynerin `/docker-entrypoint-initdb.d
 | `kusur_sebepleri` | `sebep_id` (PK), `asama`, `sebep_adi` |
 | `fire_kayitlari` | `id` (PK), `vardiya_kodu` (FK), `sebep_id` (FK), `kusurlu_kg` |
 | `vardiya_raporlari` | `id` (PK), `vardiya_kodu` (FK), `olusturma_zamani`, `durum`, `pdf_yolu` |
+| `parametreler` (v2, migration 001) | `id` (PK), `ad`, `asama`, `deger`, `birim`, `aciklama`, `kaynak`, `gecerlilik_baslangic`, `gecerlilik_bitis` |
+| `sema_surumleri` (uygulayıcı oluşturur) | `dosya_adi` (PK), `uygulama_zamani` |
 
 ### Kısıtlar
 

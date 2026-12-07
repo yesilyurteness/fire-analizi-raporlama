@@ -36,3 +36,88 @@ jobs:
 
       - name: Testleri çalıştır
         run: python -m pytest
+
+  # Migration'ları boş bir veritabanında sınar (sıfırdan kurulum yolu): v1 başlangıç
+  # şeması + bütün migration'lar hatasız uygulanmalı, ikinci çalışma hiçbir şey
+  # uygulamamalı ve her parametrenin veri dönemindeki her gün için değeri olmalı.
+  migrasyon:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17   # docker-compose.yml ile aynı sürüm
+        env:
+          # Yalnızca bu CI veritabanı için; gerçek şifre değildir.
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: erp
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -h localhost -U ci -d erp"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # Uygulayıcı (motor_olustur) için
+      POSTGRES_USER: ci
+      POSTGRES_PASSWORD: ci
+      POSTGRES_DB: erp
+      VERITABANI_SUNUCUSU: localhost
+      VERITABANI_PORTU: "5432"
+      # psql için
+      PGHOST: localhost
+      PGUSER: ci
+      PGPASSWORD: ci
+      PGDATABASE: erp
+    steps:
+      - name: Kodu al
+        uses: actions/checkout@v6
+
+      - name: Python 3.14 kur
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+          cache: pip
+
+      - name: Python paketlerini kur
+        run: pip install -r requirements.txt
+
+      # Compose'da initdb'nin yaptığının aynısı.
+      - name: v1 başlangıç şemasını uygula
+        run: psql -v ON_ERROR_STOP=1 -f veritabani/01_sema.sql -f veritabani/02_referans_veriler.sql
+
+      - name: Migration'ları uygula
+        run: python -m veritabani.migrasyon_uygula
+
+      - name: İkinci çalışma hiçbir şey uygulamamalı
+        run: |
+          cikti=$(python -m veritabani.migrasyon_uygula 2>&1)
+          echo "$cikti"
+          echo "$cikti" | grep -q "Bekleyen migration yok"
+
+      # Çakışmayı tablodaki kısıt engeller; boşluğu bu kontrol yakalar.
+      # Tarih aralığı sentetik veri dönemidir.
+      - name: Parametrelerde boşluk olmamalı
+        run: |
+          eksikler=$(psql -At -v ON_ERROR_STOP=1 <<'SQL'
+          with gunler as (
+              select generate_series(date '2026-01-01', date '2026-06-30', interval '1 day')::date as gun
+          ), ciftler as (
+              select distinct ad, asama from parametreler
+          )
+          select c.ad, c.asama, min(g.gun) as ilk_eksik_gun, count(*) as eksik_gun
+          from ciftler c cross join gunler g
+          where not exists (
+              select 1 from parametreler p
+              where p.ad = c.ad and p.asama = c.asama
+                and daterange(p.gecerlilik_baslangic, p.gecerlilik_bitis, '[)') @> g.gun
+          )
+          group by c.ad, c.asama;
+          SQL
+          )
+          if [ -n "$eksikler" ]; then
+            echo "Değeri olmayan günler (ad|aşama|ilk eksik gün|eksik gün sayısı):"
+            echo "$eksikler"
+            exit 1
+          fi
+          echo "Bütün parametrelerin veri döneminin her günü için değeri var."
