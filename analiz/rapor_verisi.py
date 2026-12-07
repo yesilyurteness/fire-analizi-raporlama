@@ -7,6 +7,7 @@ tabloları alır. Bu yüzden küçük örnek verilerle test edilebilir.
 import pandas as pd
 
 from analiz.bicim import VARDIYA_ADLARI, tarih_metni, yuzde
+from analiz.karsilastirma import ok_rengi, yon_belirle
 from analiz.kontrol_grafigi import laney_p_hesapla, sebep_bazinda_laney_p, zaman_sirasina_diz
 from analiz.oranlar import asamaya_giren_kg_hesapla, vardiya_oranlarini_hesapla
 from analiz.yorumlar import (
@@ -24,26 +25,6 @@ ESIT_ESIGI_KG = 0.005             # %0,5'ten küçük kg değişimleri "≈"
 
 
 # --- Özet kutuları ---------------------------------------------------------------
-
-def yon_belirle(fark: float | None, esik: float) -> str | None:
-    """Farkın yönü: ▲ arttı, ▼ azaldı, ≈ eşik altında; fark yoksa None."""
-    if fark is None:
-        return None
-    if abs(fark) < esik:
-        return "≈"
-    return "▲" if fark > 0 else "▼"
-
-
-def ok_rengi(yon: str | None, iyi_yon: str | None) -> str:
-    """Okun renk anahtarı ("iyi yön" mantığı).
-
-    iyi_yon: "yukari" (artış iyi), "asagi" (azalış iyi) veya None (nötr gösterge).
-    """
-    if iyi_yon is None or yon not in ("▲", "▼"):
-        return "yardimci"   # gri: nötr gösterge, "≈" ya da karşılaştırma yok
-    iyi_mi = (yon == "▲") == (iyi_yon == "yukari")
-    return "iyi" if iyi_mi else "kritik"
-
 
 def ozet_kutularini_hazirla(
     oranlar: pd.DataFrame, vardiya_kodu: str, onceki_kodlar: list[str]

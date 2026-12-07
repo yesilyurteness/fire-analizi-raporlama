@@ -58,6 +58,33 @@ def kg(deger: float | None) -> str:
     return f"{deger:,.0f}".replace(",", ".") + " kg"
 
 
+def binlik(deger: float | None, basamak: int = 0) -> str:
+    """1234567,891 → "1.234.568" (basamak=0) veya "1.234.567,89" (basamak=2)."""
+    if deger is None:
+        return BOS
+    metin = f"{deger:,.{basamak}f}"
+    return metin.replace(",", "_").replace(".", ",").replace("_", ".")
+
+
+def tl(deger: float | None, basamak: int = 0) -> str:
+    """145693,6 → "145.694 TL"."""
+    if deger is None:
+        return BOS
+    return binlik(deger, basamak) + " TL"
+
+
+def isaretli_tl(deger: float, basamak: int = 0) -> str:
+    """37,19 → "+37 TL", −1250 → "−1.250 TL" (eksi işareti U+2212)."""
+    isaret = "+" if deger >= 0 else "−"
+    return isaret + tl(abs(deger), basamak)
+
+
+def isaretli_yuzde(oran: float, basamak: int = 1) -> str:
+    """Göreli değişim, işaretli: 0,058 → "%+5,8", −0,037 → "%−3,7"."""
+    isaret = "+" if oran >= 0 else "−"
+    return "%" + isaret + _virgullu(abs(oran) * 100, basamak)
+
+
 def isaretli_kg(deger: float) -> str:
     """45,93 → "+45,9 kg", −12,04 → "−12,0 kg"."""
     isaret = "+" if deger >= 0 else "−"

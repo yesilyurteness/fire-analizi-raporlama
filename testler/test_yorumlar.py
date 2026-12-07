@@ -4,9 +4,12 @@ from datetime import date
 
 import pandas as pd
 
+from analiz.bedel_verisi import enerji_sapmasi, kalem_tablosu
 from analiz.yorumlar import (
-    alarm_ozeti, pareto_yorumu, sebep_yorumu, sinirsiz_toplam_yorumu, toplam_yorumu,
+    alarm_ozeti, enerji_sapmasi_yorumu, kayip_bedeli_yorumu, pareto_yorumu, sebep_yorumu,
+    sinirsiz_toplam_yorumu, toplam_yorumu,
 )
+from testler.test_bedel_verisi import ONCE, ONCEKI, SONRA, ornek_bedel, sapma_bedeli
 
 
 def kontrol_tablosu(kusurlu, sinir_disi=None, alt=0.0, ust=1.0):
@@ -157,3 +160,77 @@ def test_pareto_yorumu():
         "En büyük pay Toz boya aşamasında (%40,0). "
         "İlk 3 aşamanın (Toz boya, Pres, Eloksal) toplam payı %68,0."
     )
+
+
+# --- Enerji maliyeti: fiyat ve miktar sapması (plandaki el örneği) ---------------------
+
+def test_sapma_yorumu_zamdan_once():
+    s = enerji_sapmasi(sapma_bedeli(1500, 85.515, 54.905, ONCE), ONCEKI)
+    assert enerji_sapmasi_yorumu(s) == (
+        "Boşa giden enerji 435 TL; standarda göre +16 TL. "
+        "Fiyat sapması yok: birim fiyatlar yıllık standart fiyatla (1 Ocak) aynı. "
+        "Miktar sapması +16 TL: kütük kg başına boşa giden enerji önceki 1 vardiyaya göre "
+        "elektrikte %+3,7, doğalgazda %+4,6. "
+        "Sapmanın büyük kısmı miktardan."
+    )
+
+
+def test_sapma_yorumu_zamdan_sonra():
+    s = enerji_sapmasi(sapma_bedeli(1500, 85.515, 54.905, SONRA), ONCEKI)
+    assert enerji_sapmasi_yorumu(s) == (
+        "Boşa giden enerji 473 TL; standarda göre +53 TL. "
+        "Fiyat sapması +37 TL (elektrik +20 TL, doğalgaz +17 TL; birim fiyat yıllık standart "
+        "fiyata (1 Ocak) göre elektrik %+5,8, doğalgaz %+18,6). "
+        "Miktar sapması +16 TL: kütük kg başına boşa giden enerji önceki 1 vardiyaya göre "
+        "elektrikte %+3,7, doğalgazda %+4,6. "
+        "Sapmanın büyük kısmı fiyattan."
+    )
+
+
+def test_sapma_yorumu_standartla_ayni():
+    s = enerji_sapmasi(sapma_bedeli(3000, 165, 105, ONCE), ONCEKI)
+    assert enerji_sapmasi_yorumu(s) == (
+        "Boşa giden enerji 838 TL; standartla aynı düzeyde. "
+        "Fiyat sapması yok: birim fiyatlar yıllık standart fiyatla (1 Ocak) aynı. "
+        "Miktar sapması yok: kütük kg başına boşa giden enerji önceki 1 vardiyayla aynı düzeyde."
+    )
+
+
+def test_sapma_yorumu_onceki_vardiya_yok():
+    assert enerji_sapmasi_yorumu(None) == "Karşılaştırma için önceki vardiya yok."
+
+
+# --- Kaybın bedeli (7b/8a el örneği, 3 Nisan parametreleri) ---------------------------
+
+def test_kayip_bedeli_yorumu_ozet_ve_ayrinti():
+    t = kalem_tablosu(ornek_bedel())
+
+    assert kayip_bedeli_yorumu(t, ayrinti=False) == (
+        "Değişken kaybın yapısal fireden gelen payı %83,0 (5.970 TL); kontrol grafikleri yalnızca "
+        "kusurlu fireyi izler. Kusur kalemleri içinde en büyüğü Toz boya (692 TL, %9,6)."
+    )
+    # En büyük kalem kg başına da en pahalısı: tek cümlede birleşir.
+    assert kayip_bedeli_yorumu(t) == (
+        "Değişken kaybın yapısal fireden gelen payı %83,0 (5.970 TL); kontrol grafikleri yalnızca "
+        "kusurlu fireyi izler. Kusur kalemleri içinde en büyüğü ve kg başına en pahalısı Toz boya "
+        "(692 TL, %9,6; 40,70 TL/kg; yapısal fire 26,53 TL/kg)."
+    )
+
+
+def test_kayip_bedeli_yorumu_en_pahali_farkli_ve_alarm():
+    t = pd.DataFrame({
+        "tur": ["yapisal", "kusur", "kusur"],
+        "kalem": ["Yapısal fire", "Toz boya", "Ahşap desen"],
+        "degisken_tl": [7000.0, 2000.0, 1000.0],
+        "pay": [0.7, 0.2, 0.1],
+        "tl_kg": [26.6, 40.8, 61.5],
+        "alarm": [False, True, False],
+    })
+    assert kayip_bedeli_yorumu(t) == (
+        "Değişken kaybın yapısal fireden gelen payı %70,0 (7.000 TL); kontrol grafikleri yalnızca "
+        "kusurlu fireyi izler. Kusur kalemleri içinde en büyüğü Toz boya (2.000 TL, %20,0); bu aşamada "
+        "kontrol dışı sebep var. Kg başına en pahalı fire Ahşap desen (61,50 TL/kg; yapısal fire "
+        "26,60 TL/kg)."
+    )
+    # 1. sayfada en pahalı kalem cümlesi yok.
+    assert "Kg başına" not in kayip_bedeli_yorumu(t, ayrinti=False)

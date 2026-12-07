@@ -1,6 +1,6 @@
 """analiz.bicim modülünün testleri."""
 
-from analiz.bicim import degisim, puan
+from analiz.bicim import binlik, degisim, isaretli_tl, isaretli_yuzde, puan, tl
 
 
 def test_degisim_isaretsiz():
@@ -13,3 +13,18 @@ def test_degisim_isaretsiz():
 
 def test_puan_isaretsiz():
     assert puan(-0.004) == "0,4 puan"
+
+
+def test_tl_ve_binlik():
+    assert tl(145693.6) == "145.694 TL"
+    assert tl(7190.8985, 2) == "7.190,90 TL"
+    assert binlik(1234567.891, 2) == "1.234.567,89"
+    assert tl(None) == "–"
+    assert isaretli_tl(37.19) == "+37 TL"
+    assert isaretli_tl(-1250) == "−1.250 TL"
+
+
+def test_isaretli_yuzde():
+    assert isaretli_yuzde(0.058) == "%+5,8"
+    assert isaretli_yuzde(2.016 / 1.70 - 1) == "%+18,6"
+    assert isaretli_yuzde(-0.037) == "%−3,7"

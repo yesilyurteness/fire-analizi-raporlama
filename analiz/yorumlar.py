@@ -6,10 +6,11 @@ genel bir eylem önerisi içerir. LLM kullanılmaz; her kural test edilir.
 
 import pandas as pd
 
-from analiz.bicim import VARDIYA_ADLARI, gun_ay, puan, sayi, yuzde
+from analiz.bicim import VARDIYA_ADLARI, gun_ay, isaretli_tl, isaretli_yuzde, puan, sayi, tl, yuzde
 
 SON_VARDIYA_SAYISI = 10
 ESIT_ESIGI_ORAN = 0.0005   # 0,05 puandan küçük farklar "aynı düzeyde"
+ESIT_ESIGI_TL = 0.5        # 0,5 TL'den küçük sapmalar "yok" sayılır
 
 
 def _ortalama(tablo: pd.DataFrame) -> float:
@@ -130,6 +131,78 @@ def sebep_yorumu(tablo: pd.DataFrame, asama: str) -> str:
         cumleler.append("Oran olağan dışı düşük; incelenmesi önerilir.")
     elif alarm_sayisi >= 2:
         cumleler.append(f"{asama} aşamasında kök neden analizi önerilir.")
+    return " ".join(cumleler)
+
+
+def enerji_sapmasi_yorumu(sapma: dict | None) -> str:
+    """Boşa giden enerjinin TL'si: fiyat sapması ve miktar sapması (bedel_verisi.enerji_sapmasi).
+
+    Fiyat sapması yıllık standart fiyata (1 Ocak), miktar sapması önceki vardiyalarda kütük kg
+    başına boşa giden kWh'a göredir. Neden tahmini yapılmaz.
+    """
+    if sapma is None:
+        return "Karşılaştırma için önceki vardiya yok."
+    e, g = sapma["tasiyicilar"]["elektrik"], sapma["tasiyicilar"]["dogalgaz"]
+    toplam = sapma["sapma"]
+    if abs(toplam) < ESIT_ESIGI_TL:
+        bas = f"Boşa giden enerji {tl(sapma['gercek_tl'])}; standartla aynı düzeyde."
+    else:
+        bas = f"Boşa giden enerji {tl(sapma['gercek_tl'])}; standarda göre {isaretli_tl(toplam)}."
+    cumleler = [bas]
+
+    fiyat = sapma["fiyat_sapmasi"]
+    if abs(fiyat) < ESIT_ESIGI_TL:
+        cumleler.append("Fiyat sapması yok: birim fiyatlar yıllık standart fiyatla (1 Ocak) aynı.")
+    else:
+        cumleler.append(
+            f"Fiyat sapması {isaretli_tl(fiyat)} (elektrik {isaretli_tl(e['fiyat_sapmasi'])}, "
+            f"doğalgaz {isaretli_tl(g['fiyat_sapmasi'])}; birim fiyat yıllık standart fiyata (1 Ocak) göre "
+            f"elektrik {isaretli_yuzde(e['fiyat_degisimi'])}, doğalgaz {isaretli_yuzde(g['fiyat_degisimi'])}).")
+
+    miktar = sapma["miktar_sapmasi"]
+    n = sapma["onceki_vardiya_sayisi"]
+    if abs(miktar) < ESIT_ESIGI_TL:
+        cumleler.append(f"Miktar sapması yok: kütük kg başına boşa giden enerji önceki {n} vardiyayla "
+                        "aynı düzeyde.")
+    else:
+        cumleler.append(
+            f"Miktar sapması {isaretli_tl(miktar)}: kütük kg başına boşa giden enerji önceki {n} "
+            f"vardiyaya göre elektrikte {isaretli_yuzde(e['miktar_degisimi'])}, "
+            f"doğalgazda {isaretli_yuzde(g['miktar_degisimi'])}.")
+
+    # Hangisi baskın: büyük olan, toplam sapmanın yarısından fazlaysa.
+    if abs(toplam) >= ESIT_ESIGI_TL and abs(fiyat) != abs(miktar):
+        buyuk, ad = (fiyat, "fiyattan") if abs(fiyat) > abs(miktar) else (miktar, "miktardan")
+        if abs(buyuk) > abs(toplam) / 2:
+            cumleler.append(f"Sapmanın büyük kısmı {ad}.")
+    return " ".join(cumleler)
+
+
+def kayip_bedeli_yorumu(tablo: pd.DataFrame, ayrinti: bool = True) -> str:
+    """"Kaybın bedeli" tablosunun yorumu (bedel_verisi.kalem_tablosu, sıralı).
+
+    1. sayfada (ayrinti=False): yapısal firenin payı ve en büyük kusur kalemi.
+    Ayrıntıda ayrıca kg başına en pahalı kusur kalemi.
+    """
+    yapisal = tablo[tablo["tur"] == "yapisal"].iloc[0]
+    kusur = tablo[tablo["tur"] == "kusur"]
+    cumleler = [f"Değişken kaybın yapısal fireden gelen payı {yuzde(yapisal['pay'], 1)} "
+                f"({tl(yapisal['degisken_tl'])}); kontrol grafikleri yalnızca kusurlu fireyi izler."]
+    if kusur.empty:
+        return " ".join(cumleler)
+
+    buyuk = kusur.iloc[0]   # tablo değişken kayba göre sıralı
+    pahali = kusur.loc[kusur["tl_kg"].idxmax()]
+    ayni = ayrinti and pahali["kalem"] == buyuk["kalem"]
+    ek = "; bu aşamada kontrol dışı sebep var" if buyuk["alarm"] else ""
+    tl_kg = (f"; {sayi(buyuk['tl_kg'], 2)} TL/kg; yapısal fire {sayi(yapisal['tl_kg'], 2)} TL/kg"
+             if ayni else "")
+    unvan = "en büyüğü ve kg başına en pahalısı" if ayni else "en büyüğü"
+    cumleler.append(f"Kusur kalemleri içinde {unvan} {buyuk['kalem']} "
+                    f"({tl(buyuk['degisken_tl'])}, {yuzde(buyuk['pay'], 1)}{tl_kg}){ek}.")
+    if ayrinti and not ayni:
+        cumleler.append(f"Kg başına en pahalı fire {pahali['kalem']} ({sayi(pahali['tl_kg'], 2)} TL/kg; "
+                        f"yapısal fire {sayi(yapisal['tl_kg'], 2)} TL/kg).")
     return " ".join(cumleler)
 
 
