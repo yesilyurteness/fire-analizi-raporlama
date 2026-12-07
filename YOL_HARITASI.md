@@ -17,6 +17,7 @@ Her sürüm yöneticinin bir sorusuna cevap verir. Her sürüm kendi başına ç
 - **Hesaplar:** aşama bazında kütle akışı; kümülatif enerji (elektrik ve doğalgaz ayrı); boşa giden CO2 ve sağlam ürünün kg başına gömülü emisyonu (CBAM göstergesi); maliyet iki ayrı gösterge: değişken kayıp (net malzeme = kütük fiyatı − hurda değeri, enerji, boya/kimyasal; geri ergitme enerjisi ve ergitme kaybı (cürufa giden metal) hurda fiyatının içinde olduğu için TL'ye eklenmez, enerji ve CO2 göstergelerinde "tedarik zincirinde" etiketiyle görünür) ve kapasite kaybı (sabit maliyetler, "fırsat maliyeti" etiketiyle).
 - **Senaryo:** kural tabanlı what-if ("toz boya firesi %20 azalırsa"), ROI ve geri ödeme süresi; `POST /senaryo` uç noktası.
 - **Rapor:** vardiya raporuna maliyet, enerji, CO2 kutuları ve aşama bazında maliyet Pareto'su.
+- **Rapor tasarım turu (senaryodan sonra, README'den önce):** kutuların sadeleştirilmesi; 1. sayfadaki ve son sayfadaki boş alanlar; "Yöntem ve varsayımlar" bölümünün okunaklılığı; altbilginin kısaltılması; görsel hiyerarşi. README'deki örnek rapor görseli bu turdan sonra alınır.
 - **Bitti:** her vardiya raporu TL/kWh/CO2 gösteriyor, senaryo uç noktası çalışıyor, testler var, README güncel, `v2.0` etiketi.
 
 ## v3: Kaybın nedeni
@@ -35,7 +36,7 @@ Her sürüm yöneticinin bir sorusuna cevap verir. Her sürüm kendi başına ç
 - **AI öneri katmanı:** sentetik kalite el kitabı (kusur nedenleri, kontrol listeleri, 8D); alarmda RAG + LLM taslak eylem önerisi, "AI taslağı, onay bekliyor" etiketiyle; n8n ile onay/ret/düzenle akışı.
 - **Aksiyon takibi:** iyileştirme aksiyonları tablosu; önce/sonra analizi (kontrol grafiğiyle doğrulama, gerçekleşen tasarruf).
 - **Gizli gerçek:** bir dönemde uygulanan iyileştirmenin etkisi; sistem bu değişimi yakalamalı.
-- **Belirsizlik:** Monte Carlo ile tasarruf ve ROI aralıkları; iyileştirme fırsatlarının önceliklendirilmesi.
+- **Belirsizlik:** Monte Carlo ile tasarruf ve ROI aralıkları; iyileştirme fırsatlarının önceliklendirilmesi. NPV ve iç verim oranı (v2 senaryosu iskontosuz basit geri ödeme verir: paranın zaman değeri ve yatırımın işletme maliyeti dahil değil).
 - **Sunum:** Streamlit dashboard (Docker'da); bulut dağıtımı ve demo bağlantısı.
 - **Bitti:** taslak öneri ve onay akışı çalışıyor, aksiyon etkisi ölçülüyor, dashboard ve bulut demosu erişilebilir, `v4.0` etiketi.
 

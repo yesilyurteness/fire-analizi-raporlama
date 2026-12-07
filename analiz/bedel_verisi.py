@@ -33,12 +33,14 @@ TASIYICILAR = {"elektrik": "elektrik", "dogalgaz": "doğalgaz"}
 def vardiya_bedelleri(
     kodlar, vardiyalar: pd.DataFrame, pres_calismalari: pd.DataFrame,
     fire_kayitlari: pd.DataFrame, kusur_sebepleri: pd.DataFrame,
-    rota_asamalari: pd.DataFrame, parametreler: pd.DataFrame,
+    rota_asamalari: pd.DataFrame, parametreler: pd.DataFrame, parametre_tarihi: date | None = None,
 ) -> dict[str, dict]:
     """Verilen vardiyaların enerji, emisyon ve maliyet sonuçları, vardiya koduna göre.
 
-    Her vardiya kendi tarihindeki parametrelerle hesaplanır. Standart fiyat, vardiyanın
-    yılının 1 Ocak'ında geçerli fiyattır (yıllık standart fiyat).
+    Her vardiya kendi tarihindeki parametrelerle hesaplanır (rapor). parametre_tarihi
+    verilirse bütün vardiyalar o tarihin parametreleriyle hesaplanır (senaryo: geçmiş kg,
+    güncel fiyat). Standart fiyat, kullanılan tarihin yılının 1 Ocak'ında geçerli fiyattır
+    (yıllık standart fiyat).
     """
     kodlar = list(kodlar)
     akis = kutle_akisini_hesapla(
@@ -50,7 +52,7 @@ def vardiya_bedelleri(
 
     sonuc = {}
     for kod, vardiya in akis.groupby("vardiya_kodu"):
-        tarih = tarihler[kod]
+        tarih = parametre_tarihi or tarihler[kod]
         secili = gecerli_parametreler(parametreler, tarih)
         standart = gecerli_parametreler(parametreler, date(tarih.year, 1, 1))
         enerji = enerji_ve_emisyon_hesapla(vardiya, rota_asamalari, secili)
