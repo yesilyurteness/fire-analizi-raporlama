@@ -1,0 +1,44 @@
+# Yol haritası
+
+Her sürüm yöneticinin bir sorusuna cevap verir. Her sürüm kendi başına çalışır hâlde biter ve Git'te etiketlenir. Her yeni veri parçasının içine, analizin bulması gereken bir "gizli gerçek" konur (v1'deki Mart kabarcığı gibi).
+
+| Sürüm | Soru | Tema |
+|---|---|---|
+| v1 ✓ | Ne oldu? | Fire tespiti ve otomatik vardiya raporu |
+| v2 | Bunun bedeli ne? | Ekonomik ve çevresel etki |
+| v3 | Neden oldu? | Kök neden, tahmin ve üretim performansı |
+| v4 | Ne yapmalıyız? | Karar desteği ve yapay zekâ |
+
+## v2: Kaybın bedeli
+
+- **Altyapı:** GitHub Actions ile CI; n8n hata bildirimi; migration yapısı (`veritabani/migrasyonlar/`, veri silmeden şema güncelleme).
+- **Veri:** parametre tablosu (ad, değer, birim, kaynak ya da "varsayım", geçerlilik başlangıç/bitiş); her pres çalışmasına son işlem rotası (toz boya / eloksal / polisaj; ürün ailesinden bağımsız pay); kusurlar rotaya göre üretilir.
+- **Gizli gerçek:** bir dönem doğalgaz fiyatı artar; aynı fire kg o dönemde daha pahalıya mal olur.
+- **Hesaplar:** aşama bazında kütle akışı; kümülatif enerji (elektrik ve doğalgaz ayrı); boşa giden CO2 ve sağlam ürünün kg başına gömülü emisyonu (CBAM göstergesi); maliyet iki ayrı gösterge: değişken kayıp (net malzeme = kütük − hurda değeri, enerji, boya/kimyasal) ve kapasite kaybı (sabit maliyetler, "fırsat maliyeti" etiketiyle).
+- **Senaryo:** kural tabanlı what-if ("toz boya firesi %20 azalırsa"), ROI ve geri ödeme süresi; `POST /senaryo` uç noktası.
+- **Rapor:** vardiya raporuna maliyet, enerji, CO2 kutuları ve aşama bazında maliyet Pareto'su.
+- **Bitti:** her vardiya raporu TL/kWh/CO2 gösteriyor, senaryo uç noktası çalışıyor, testler var, README güncel, `v2.0` etiketi.
+
+## v3: Kaybın nedeni
+
+- **Veri:** proses parametreleri (kütük sıcaklığı, pres hızı, kalıp ömrü, kürleme sıcaklığı, kabin nemi, boya partisi, eloksal banyo sıcaklığı); fire kayıtlarına pres ve rota; kütük partisi ve tedarikçi; duruş ve kalıp değişimi tablosu (devreye alma firesi dahil); dalgalı "ölçülmüş" enerji.
+- **Gizli gerçekler:** kabarcık düşük kürleme sıcaklığı ve yüksek nemle artar; kalıp ömrü uzadıkça boyut dışı artar; bir tedarikçinin kütüğünde yapısal fire yüksek; bir dönem fırında enerji kaçağı; uzun kalıp değişiminden sonra devreye alma firesi artar.
+- **Analitik:** ML ile fire tahmini (Random Forest, Gradient Boosting; zamana göre train-test); SHAP ile açıklama ("ilişki" olarak, "kesin neden" olarak değil); genişletilmiş what-if; enerji anomalisi (kontrol grafiği, Isolation Forest); OEE; SMED analizi.
+- **Rapor:** haftalık/aylık yönetici raporu (n8n, Pazartesi).
+- **MLOps:** model dosyası ve meta verisi, aylık yeniden eğitim, model kartı.
+- **Bitti:** model gizli ilişkileri buluyor (testle kontrol), haftalık rapor otomatik, OEE hesaplanıyor, `v3.0` etiketi.
+
+## v4: Karar ve eylem
+
+- **AI öneri katmanı:** sentetik kalite el kitabı (kusur nedenleri, kontrol listeleri, 8D); alarmda RAG + LLM taslak eylem önerisi, "AI taslağı, onay bekliyor" etiketiyle; n8n ile onay/ret/düzenle akışı.
+- **Aksiyon takibi:** iyileştirme aksiyonları tablosu; önce/sonra analizi (kontrol grafiğiyle doğrulama, gerçekleşen tasarruf).
+- **Gizli gerçek:** bir dönemde uygulanan iyileştirmenin etkisi; sistem bu değişimi yakalamalı.
+- **Belirsizlik:** Monte Carlo ile tasarruf ve ROI aralıkları; iyileştirme fırsatlarının önceliklendirilmesi.
+- **Sunum:** Streamlit dashboard (Docker'da); bulut dağıtımı ve demo bağlantısı.
+- **Bitti:** taslak öneri ve onay akışı çalışıyor, aksiyon etkisi ölçülüyor, dashboard ve bulut demosu erişilebilir, `v4.0` etiketi.
+
+## Ortak ilkeler
+
+- Varsayımlar koda gömülmez; kaynağı ve geçerlilik tarihiyle parametre tablosunda durur. Emin olunmayan sayı gerçekmiş gibi sunulmaz.
+- Hesaplanmış değerler veritabanına yazılmaz; her seferinde kaynak veriden hesaplanır.
+- Sentetik veride ML'in bulduğu ilişkiler, veri üretecine konan ilişkilerdir; bu bir bilimsel bulgu değil, analiz zincirinin doğru çalıştığının kanıtıdır ve README'de böyle anlatılır.

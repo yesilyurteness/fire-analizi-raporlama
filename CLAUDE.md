@@ -16,7 +16,7 @@ Ayrıntılı teknoloji kararları: https://claude.ai/artifact/Jkm3DnkwtCHgd3DKYx
 4. **Şifreler:** `.env` dosyasını okuma, yazma, içeriğini gösterme. Şifre gereken yerlerde `.env.example` ve ortam değişkenleri kullanılır.
 5. **README dili:** README'de staj, firma ya da "veri verilmedi" gibi kişisel hikâyeler geçmez. Veri seti yalnızca "sentetik veri seti" olarak tanıtılır. README'yi kullanıcı onayı olmadan değiştirme.
 6. **Doğrulama:** Bir hesap yazdığında birim testini de yaz ve çalıştır. "Çalışıyor" demeden önce testin geçtiğini göster.
-7. **Basit tut.** Amaç basit düzeyde çalışan bir sistem. Kullanıcı istemedikçe yeni tablo, kolon, kısıt ya da özellik önerme.
+7. **Kapsam:** Her sürümde yalnızca `YOL_HARITASI.md`'deki ve onaylanan plandaki işleri yap. Plan dışı yeni tablo, kolon ya da özellik önerme; gerekli görürsen gerekçesiyle sor.
 
 ## Mimari
 
@@ -40,11 +40,20 @@ PostgreSQL (simüle ERP) → n8n (vardiya sonu tetikleyici) → FastAPI analiz s
 4. FastAPI uç noktası (yerelde test)
 5. Docker Compose'a `analiz` ve `n8n` servislerinin eklenmesi
 6. n8n akışı ve e-posta teslimi
-7. README güncellemesi (ertelenenler listesi) ← **şu an buradayız**
+7. README güncellemesi (ertelenenler listesi)
+
+v1 bu sırayla tamamlandı. v2 ve sonrası: `YOL_HARITASI.md`.
 
 ## Durum ve alınan kararlar
 
-1-6. adımlar tamamlandı. Kararlar ve gerekçeleri:
+**v1 tamamlandı** (`v1.0` etiketi). **v2 başladı** (kapsam: `YOL_HARITASI.md`).
+
+v2 kararları:
+
+- **Son işlem rotası ürün ailesinden bağımsız bir pay:** her pres çalışmasının rotası (toz boya / eloksal / polisaj) ürün ailesine bağlı değil, ayrı bir payla seçilir.
+- **Kapasite kaybı ayrı gösterge:** kapasite kaybı (sabit maliyetler, "fırsat maliyeti") değişken kayıpla toplanmaz, ayrı gösterilir.
+
+v1 kararları ve gerekçeleri:
 
 - **Laney p′:** düz p-grafiği gerçek veride 54/258 yanlış alarm verdi, Laney p′ 0.
 - **Yalnızca geçmiş veri:** kontrol sınırları yalnızca raporlanan vardiya ve öncesiyle hesaplanır (rapor anında gelecek bilinmez); 20 vardiyadan kısa geçmişte alarm verilmez.
@@ -75,7 +84,7 @@ PostgreSQL (simüle ERP) → n8n (vardiya sonu tetikleyici) → FastAPI analiz s
 - **Çalıştırma:** `docker compose up -d --build`; arayüzler `localhost:8000/docs` ve `localhost:5678`. Konteyner açıkken bilgisayarda ayrıca uvicorn başlatılırsa 8000 portu çakışır.
 - **Windows geliştirme ortamı:** WeasyPrint için MSYS2 + Pango kurulu, `WEASYPRINT_DLL_DIRECTORIES` (`C:\msys64\mingw64\bin`) tanımlı. Testler: `python -m pytest`; örnek rapor: `python -m analiz.rapor 20260310-gunduz` (çıktı `raporlar/cikti/`); servis: `uvicorn analiz.servis:uygulama` (deneme sayfası `/docs`). `vardiya_raporlari`'nda deneme satırları var (20260101-gunduz, 20260101-gece, 20260102-gunduz, 20260102-gece).
 - **Ertelenen:** README güncellemesi proje sonunda tek seferde yapılacak: p-kontrol → Laney p′, Plotly → matplotlib, "Veri üretimi" bölümünün koda karşı kontrolü, örnek rapor görseli, "rapor nasıl okunur" bölümü. README'ye o zamana kadar dokunulmaz.
-- **v2 fikri (temel sistem bittikten sonra):** enerji, emisyon ve maliyet katmanı; fire kg'ı boşa giden kWh, CO2 ve TL olarak gösterilir. İlkeler: aşama başına kümülatif enerji; fire geri eritildiği için kayıp = proses enerjisi + ergitme + (kütük fiyatı − hurda değeri); varsayımlar kaynaklı bir parametre tablosunda; CBAM için "fire maliyeti" değil, sağlam ürünün kg başına gömülü emisyonu. SMED ve önleyici bakım duruş verisi gerektirdiği için kapsam dışı.
+- **v2 ve sonrası:** kapsam, gizli gerçekler ve "bitti" ölçütleri `YOL_HARITASI.md`'de.
 
 ## Veritabanı şeması
 
