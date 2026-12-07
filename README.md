@@ -1,133 +1,374 @@
-# Alüminyum Ekstrüzyon Hattı için Otomatik Fire Analizi ve Vardiya Raporlama Sistemi
+# Alüminyum Ekstrüzyon için Otomatik Fire Analizi ve Vardiya Raporu
 
-> **Durum:** Geliştiriliyor
+[![Testler](https://github.com/yesilyurteness/fire-analizi-raporlama/actions/workflows/testler.yml/badge.svg)](https://github.com/yesilyurteness/fire-analizi-raporlama/actions/workflows/testler.yml)
 
-## Proje nedir?
+Her vardiya sonunda üretim ve fire kayıtlarını veritabanından okuyan, fireyi ve bedelini hesaplayan, normal dışı vardiyaları istatistiksel kontrol grafiğiyle işaretleyen ve 4 sayfalık bir PDF raporu yöneticiye e-postayla gönderen bir sistem.
 
-Alüminyum profil üretiminde kütüğün önemli bir kısmı satılabilir ürüne dönüşmeden kaybolur. Bu kaybın bir bölümü sürecin doğası gereğidir (baskı sonu, baş ve son kesimler), bir bölümü ise önlenebilir kalite hatalarından kaynaklanır (çizik, boyut dışı, boya kabarcığı, renk farkı vb.). İki kaybı birbirinden ayırmadan ve düzenli olarak izlemeden, hangi iyileştirmenin öncelikli olduğunu bilmek mümkün değildir.
+Rapor şu sorulara cevap verir:
+- **Ne oldu?** Randıman, fire oranları, kontrol dışı sebepler.
+- **Bedeli ne?** TL, boşa giden enerji, CO2.
+- **Nereye bakmalı?** Yönetici değerlendirmesi.
 
-Bu proje, bir alüminyum ekstrüzyon tesisinin üretim verilerini her vardiya sonunda otomatik olarak işleyen bir raporlama sistemidir. Sistem:
+Proje, bir ERP/MES sistemini simüle eden **sentetik bir veri seti** üzerinde çalışır: 6 ay, 258 vardiya, 591 pres çalışması, 4.617 fire kaydı.
 
-- Vardiya kapandığında üretim ve fire kayıtlarını veritabanından okur,
-- Kütükten paketlenmiş ürüne kadar randımanı hesaplar, yapısal fireyi kusur firesinden ayırır,
-- Fire sebeplerini ve aşamaları kayıp büyüklüğüne göre sıralar,
-- İstatistiksel süreç kontrolü ile normal dışı vardiyaları tespit edip işaretler,
-- Sonuçları grafikli, tek sayfalık bir rapora dönüştürür ve yöneticiye otomatik olarak gönderir.
+<p align="center"><img src="docs/gorseller/rapor_sayfa_1.png" width="620" alt="Vardiya raporunun 1. sayfası"></p>
 
-Proje, pres, kesme, yaşlandırma fırını ve toz boya / eloksal / polisaj rotalarından oluşan tipik bir ekstrüzyon tesisini modelleyen **sentetik bir veri seti** üzerinde çalışır. Veri seti, üretim kayıtlarını bir ERP/MES sisteminin tutacağı yapıda simüle eder.
+## Öne çıkan bulgular
 
-## Sistem akışı
+- **Paranın çoğu kontrol grafiklerinin izlemediği yerde.** Dönem değişken kaybının (30,9 milyon TL) %73,1'i yapısal fireden geliyor; kontrol grafikleri ise yalnızca kusurlu fireyi izliyor.
+- **Laney p′, düz p grafiğinin yanlış alarmlarını eledi:** toplam grafikte düz p 121 alarm verdi, Laney p′ 4. Mart'ta veriye gizlenen kabarcık artışını ise toplam grafik değil, toz boya – kabarcık sebep grafiği yakaladı, hem de ilk gününde (2 Mart).
+- **4 Nisan enerji zammı ayrıştırıldı.** Zamdan sonra boşa giden enerjinin TL'si arttı; artışın tamamı fiyattan geliyor (+87.226 TL), boşa giden enerji miktarı artmadı (−1.160 TL).
+- **Senaryo:** yapısal fire %10 azalırsa yılda 4,93 milyon TL tasarruf sağlanır. Mart'ta alarm veren kabarcık %50 azalırsa bu tutar yalnızca 406 bin TL'dir.
+
+## İçindekiler
+
+1. [Mimari](#mimari)
+2. [Rapor nasıl okunur](#rapor-nasıl-okunur)
+3. [Veri ve rotalar](#veri-ve-rotalar)
+4. [Yöntem](#yöntem)
+5. [Kaybın bedeli](#kaybın-bedeli)
+6. [Senaryo ve geri ödeme](#senaryo-ve-geri-ödeme)
+7. [Rapor tasarımı](#rapor-tasarımı)
+8. [Otomasyon: n8n ve e-posta](#otomasyon-n8n-ve-e-posta)
+9. [Bulgular](#bulgular)
+10. [Kurulum ve çalıştırma](#kurulum-ve-çalıştırma)
+11. [Proje yapısı ve testler](#proje-yapısı-ve-testler)
+12. [Sınırlamalar ve yol haritası](#sınırlamalar-ve-yol-haritası)
+13. [Lisans](#lisans)
+
+Ayrıntılı belgeler: [veri ve veritabanı](docs/veri_ve_veritabani.md) · [yöntem ve formüller](docs/yontem.md) · [parametreler ve kaynaklar](docs/parametreler.md) · [senaryo API'si](docs/senaryo_api.md)
+
+## Mimari
 
 ```mermaid
-flowchart TD
-    A[("PostgreSQL<br/>Simüle ERP / MES")]
-    B["n8n<br/>Vardiya sonu tetikleyici"]
-    C["FastAPI<br/>Analiz servisi"]
-    D["Veri okuma<br/>SQLAlchemy"]
-    E["Fire ve randıman analizi<br/>pandas"]
-    F["İstatistiksel süreç kontrolü<br/>p-kontrol grafiği"]
-    G["Rapor üretimi<br/>Plotly + HTML → PDF"]
-    H["n8n<br/>Rapor teslimi"]
-    I["Yönetici<br/>E-posta"]
+flowchart LR
+    DB[("PostgreSQL<br/>simüle ERP/MES")]
+    M["migrasyon<br/>şema güncelleme"]
+    N["n8n<br/>08:00 ve 20:00"]
+    subgraph A["analiz servisi (FastAPI)"]
+        direction TB
+        A1["veri okuma<br/>SQLAlchemy"] --> A2["fire, bedel, CO2<br/>pandas"]
+        A2 --> A3["Laney p′<br/>kontrol grafiği"]
+        A3 --> A4["grafik: matplotlib<br/>HTML: Jinja2<br/>PDF: WeasyPrint"]
+        A4 --> A5["e-posta metni"]
+    end
+    Y["Yönetici"]
 
-    B -->|HTTP isteği| C
-    C --> D
-    A -->|Vardiya ve fire kayıtları| D
-    D --> E
-    E --> F
-    F --> G
-    G -->|PDF + özet| H
-    H --> I
-    G -.->|Rapor kaydı| A
+    M -->|SQL migrasyonları| DB
+    N -->|"POST /vardiya-raporu"| A
+    DB --> A1
+    A -->|"JSON: PDF (base64) + e-posta"| N
+    A -.->|rapor kaydı| DB
+    N -->|SMTP, PDF ekli| Y
 ```
 
-1. **Veri kaynağı:** Vardiya, pres çalışması ve fire kayıtları, bir ERP/MES sistemini simüle eden PostgreSQL veritabanında tutulur.
-2. **Tetikleme:** Her vardiya bitiminde n8n iş akışı, analiz servisine bir HTTP isteği gönderir.
-3. **Veri okuma:** Analiz servisi, henüz raporlanmamış vardiyanın kayıtlarını veritabanından okur.
-4. **Analiz:** Yapısal fire, aşama bazlı kusur firesi, randıman ve fire sebebi sıralaması hesaplanır.
-5. **İstatistiksel kontrol:** Vardiyanın fire oranı p-kontrol grafiğinin sınırlarıyla karşılaştırılır; sınırı aşan değerler alarm olarak işaretlenir.
-6. **Rapor:** Sonuçlar grafikli, tek sayfalık bir PDF rapora dönüştürülür ve vardiyanın raporlandığı veritabanına kaydedilir.
-7. **Teslim:** n8n, PDF raporu kısa bir özet metniyle birlikte yöneticiye e-posta ile gönderir. Herhangi bir adımda hata oluşursa bildirim e-postası gönderilir.
+**Ne yaptık, neden:**
+- **Servisler:** her şey Docker Compose ile çalışır (`postgres`, `migrasyon`, `analiz`, `n8n`).
+- **Analiz Python'da, n8n yalnızca zamanlar ve teslim eder:** iş mantığı test edilebilir bir serviste durur. n8n analiz servisini HTTP ile çağırır, cevaptaki PDF'i ve hazır e-posta metnini gönderir.
+- **Veri okuma tek modülde** (`analiz/veri_okuma.py`): gerçek bir ERP'ye geçişte yalnızca bu modül değişir.
+- **Hesaplanan değer veritabanına yazılmaz:** randıman, TL ve CO2 her raporda kaynak veriden yeniden hesaplanır. Veritabanına yazılan tek çıktı hangi vardiyanın raporlandığıdır.
+- **Servis her çağrıda raporlanmamış en eski vardiyayı işler.** Hata veren vardiya atlanmaz, bir sonraki çağrıda yeniden denenir. Belirli bir vardiya da istenebilir; o zaman rapor yeniden üretilir ama kayıt tutulmaz.
 
-## Veri üretimi
+## Rapor nasıl okunur
 
-Sistem, bir ERP/MES sisteminin tutacağı yapıda kayıtlar içeren **sentetik bir veri seti** üzerinde çalışır. Veri seti Python ile üretilir ve sabit bir seed kullanıldığı için her çalıştırmada birebir aynı oluşur.
+Rapor sabit 4 sayfadır ve okuma derinliğine göre düzenlenmiştir: yönetici 1. sayfada durabilir, ayrıntıyı merak eden devam eder. Örnek: 11 Mart 2026 gündüz vardiyası, kabarcık artışının ortasında.
 
-### Dönem ve vardiya yapısı
+<table>
+<tr>
+<td width="25%"><a href="docs/gorseller/rapor_sayfa_1.png"><img src="docs/gorseller/rapor_sayfa_1.png" alt="1. sayfa"></a></td>
+<td width="25%"><a href="docs/gorseller/rapor_sayfa_2.png"><img src="docs/gorseller/rapor_sayfa_2.png" alt="2. sayfa"></a></td>
+<td width="25%"><a href="docs/gorseller/rapor_sayfa_3.png"><img src="docs/gorseller/rapor_sayfa_3.png" alt="3. sayfa"></a></td>
+<td width="25%"><a href="docs/gorseller/rapor_sayfa_4.png"><img src="docs/gorseller/rapor_sayfa_4.png" alt="4. sayfa"></a></td>
+</tr>
+<tr>
+<td valign="top"><b>1. Vardiya özeti</b><br>Durum bandı, üretim ve bedel kutuları, alarm tablosu, kaybın bedeli özeti ve en fazla 3 cümlelik yönetici değerlendirmesi.</td>
+<td valign="top"><b>2. Sapma analizi</b><br>Toplam kusur oranının kontrol grafiği, öncelikli alarmın sebep grafiği, enerji sapması (fiyat / miktar).</td>
+<td valign="top"><b>3. Maliyet ayrıntısı ve yöntem</b><br>Bütün fire kalemleri TL'ye göre sıralı (Pareto), ek göstergeler, yöntem ve varsayımlar.</td>
+<td valign="top"><b>4. Kaynaklar</b><br>Vardiya tarihinde geçerli bütün parametreler, değerleri ve kaynaklarıyla.</td>
+</tr>
+</table>
 
-- **Dönem:** Ocak-Haziran 2026, yalnızca hafta içi günler.
-- **Vardiyalar:** Her gün iki vardiya vardır: gündüz (08-20) ve gece (20-08).
-- **Ekipler:** Üç ekip (A, B, C) haftalık rotasyonla çalışır. Her hafta bir ekip gündüzde, bir ekip gecede çalışır, üçüncü ekip izindedir.
-- **Presler:** Her vardiyada iki pres (P1, P2) çalışır. Nisan-Haziran yoğun döneminde vardiyaların yarısında üçüncü pres (P3) de devreye girer.
+**Durum bandı ve renkler:**
 
-### Pres çıkışı ve kütük girişi
+| Simge | Seviye | Anlamı |
+|:-:|---|---|
+| ● | kritik (kırmızı) | Toplam kusur fire oranı üst kontrol sınırının üstünde. |
+| ▲ | dikkat (kehribar) | Toplam normal, en az bir sebep üst sınırın üstünde. |
+| ▼ | bilgi (gri) | Toplam ya da bir sebep alt sınırın altında. Olağan dışı düşük, incelenmeli; gerçek iyileşme de olabilir, eksik kayıt da. Neden tahmin edilmez. |
+| ✓ | iyi (yeşil) | Toplam ve bütün sebepler sınırlar içinde. |
+| – | bilgi (gri) | Kontrol sınırları için yeterli geçmiş yok (ilk 19 vardiya). |
 
-Her pres çalışmasına üç ürün ailesinden biri eşit olasılıkla atanır. Her ailenin bir ideal hızı vardır: Kapı-pencere 1100, Cephe 1300, Küpeşte/hareketli cam 900 kg/saat.
+Kutulardaki oklar "iyi yön" mantığıyla renklenir: randıman artarsa yeşil, fire artarsa kırmızı. TL, enerji ve CO2 kutularında büyük sayı vardiyanın toplamıdır. Ok ise **kütük kg başına** değeri önceki 30 vardiyayla karşılaştırır; böylece yalnızca daha çok üretilen bir vardiya "daha kötü" görünmez.
 
-    pres_cikis_kg  = ideal_hiz × 11 saat × kullanim_orani
-    kutuk_giris_kg = pres_cikis_kg / (1 − yapisal_fire_orani)
-    yapisal_fire_kg = kutuk_giris_kg − pres_cikis_kg
+Yorum cümleleri kurallarla üretilir (`analiz/yorumlar.py`), dil modeli kullanılmaz. Cümleler yalnızca "ne oldu"yu söyler, neden tahmini yapmaz; her kuralın testi vardır.
 
-- **11 saat:** 12 saatlik vardiyadan bir saatlik mola düşüldükten sonra kalan süre.
-- **Kullanım oranı (%55-80):** Kalıp değişimi, arıza ve yavaş çalışma gibi kayıpları tek bir oranda toplar.
-- **Yapısal fire oranı (%12-18):** Baskı sonu, baş ve son kesimler gibi sürecin doğası gereği oluşan kayıp.
+## Veri ve rotalar
 
-### Fire kayıtları
+Sentetik veri seti sabit tohumla üretilir, her çalıştırmada aynıdır. Kapsamı:
+- **Dönem:** 1 Ocak – 30 Haziran 2026, hafta içi, günde iki vardiya.
+- **Ekip ve pres:** üç ekip haftalık rotasyonla çalışır. Her vardiyada iki pres çalışır, Nisan'dan itibaren vardiyaların yarısında üçüncüsü de.
+- **Pres çalışması:** her birinin ürün ailesi, kütük girişi, pres çıkışı ve yapısal firesi vardır. Ayrıca, ürün ailesinden bağımsız olarak, bir son işlem rotası atanır.
+- **Kusurlar:** her kusur kaydı 23 sebepten birine ve o sebebin aşamasına bağlıdır.
 
-Her vardiyada 23 kusur sebebinin her biri için bir fire kaydı üretilir:
+$$\text{kütük girişi} = \frac{\text{pres çıkışı}}{1 - \text{yapısal fire oranı}}, \qquad \text{kusurlu kg} = \text{aşamaya giren kg} \times \text{sebep oranı} \times U(0{,}5;\ 1{,}5)$$
 
-    kusurlu_kg = vardiyanın toplam pres çıkışı × sebep oranı × rastgele çarpan (0,5-1,5)
+Veriye analizin bulması gereken iki gerçek gizlendi:
+1. **Mart'ta toz boyada kabarcık oranı 2,5 katı.**
+2. **4 Nisan 2026 enerji zammı:** doğalgaza %18,61, elektriğe %5,8. Zam oranı gerçek (EPDK duyurusu), üzerine uygulandığı taban fiyat varsayımdır.
 
-Her aşamanın pres çıkışına göre bir fire oranı vardır. Bu oran, o aşamadaki sebepler arasında eşit paylaştırılır.
+### Rotalar
 
-| Aşama | Oran |
-|---|---|
-| Pres | %0,8 |
-| Kesme | %0,5 |
-| Termik fırın | %0,3 |
-| Kimyasal ön işlem | %0,2 |
-| Toz boya | %2,0 |
-| Kürleme | %0,2 |
-| Ahşap desen | %0,1 |
-| Eloksal | %0,6 |
-| Polisaj | %0,1 |
-| Paketleme | %0,2 |
-| **Toplam** | **%5,0** |
+Dört son işlem rotası Pres → Kesme → Termik fırın başlangıcını paylaşır. Veri üretecindeki hedef rota payları: Toz boya %60, Eloksal %20, Ahşap desen %10, Polisaj %10; gerçekleşen paylar [veri sayfasında](docs/veri_ve_veritabani.md#son-işlem-rotası). Şema `rota_asamalari` tablosundan üretilir; okun üstünde yazan rotalar o geçişi kullananlardır, yazısız oklar bütün rotalar içindir.
 
-### Dağılım
+<!-- uret:rotalar -->
+```mermaid
+flowchart LR
+    A0["Pres"]
+    A1["Kesme"]
+    A2["Termik fırın"]
+    A3["Kimyasal ön işlem"]
+    A4["Polisaj"]
+    A5["Eloksal"]
+    A6["Toz boya"]
+    A7["Paketleme"]
+    A8["Kürleme"]
+    A9["Ahşap desen"]
+    A0 --> A1
+    A1 --> A2
+    A2 -->|"Ahşap desen, Toz boya"| A3
+    A3 -->|"Ahşap desen, Toz boya"| A6
+    A6 -->|"Ahşap desen, Toz boya"| A8
+    A8 -->|"Ahşap desen"| A9
+    A9 -->|"Ahşap desen"| A7
+    A2 -->|"Eloksal"| A5
+    A5 -->|"Eloksal"| A7
+    A2 -->|"Polisaj"| A4
+    A4 -->|"Polisaj"| A7
+    A8 -->|"Toz boya"| A7
+```
+<!-- /uret:rotalar -->
 
-Tüm rastgele değerler, belirli aralıklarda üniform dağılımdan çekilir. Aralıklar aşağıdaki sektör kaynaklarıyla tutarlı olacak şekilde seçilmiştir. Örneğin yapısal fire ve kusur firesi birlikte, kaynaklardaki %76-82'lik kütükten profile verim aralığına yakın bir verim verir.
+Ayrıntı: [veri üretimi, ER şeması, migrasyon sistemi ve örnek sorgular](docs/veri_ve_veritabani.md).
 
-### Kasıtlı örüntü
+## Yöntem
 
-Veri setine bilerek bir örüntü eklenmiştir: **Mart ayında toz boyadaki kabarcık oranı normalin 2,5 katıdır.** Amaç, analiz yönteminin önceden bilinen bir sapmayı yakalayıp yakalamadığını test etmektir. Rapor bu artışı göstermiyorsa yöntemde bir sorun vardır.
+### Laney p′ kontrol grafiği
 
-### Kaynaklar
+Her vardiya bir alt gruptur. $x_i$ kusurlu kg, $n_i$ payda kg'dır: toplam grafikte pres çıkışı, sebep grafiğinde o sebebin aşamasına giren kg.
 
-- Oberhausen, Zhu & Cooper (2022), *Resources, Conservation & Recycling* 179: baskı sonu fire kütüğün %5-15'i, kütükten profile verim %76-82. https://par.nsf.gov/servlets/purl/10346838
-- Kalıp değişimi manuel sistemlerde 30-60 dk. https://mkaluprofile.com/aluminum-extrusion-machine/
-- Toz boyada red oranları. https://www.pcimag.com/articles/93797-when-good-parts-coat-bad-stripping-reject-components-to-salvage-profits
+$$\bar p = \frac{\sum x_i}{\sum n_i}, \qquad \sigma_{p_i} = \sqrt{\frac{\bar p(1-\bar p)}{n_i}}, \qquad z_i = \frac{p_i - \bar p}{\sigma_{p_i}}, \qquad \sigma_z = \frac{\overline{|z_i - z_{i-1}|}}{1{,}128}$$
 
-## Kullanılan teknolojiler
+$$\text{sınırlar} = \bar p \pm 3\,\sigma_{p_i}\,\sigma_z$$
 
-| Katman | Teknoloji | Neden |
+![Düz p ve Laney p′ grafikleri, aynı veri](docs/gorseller/p_ve_laney_p.png)
+
+**Neden Laney p′:**
+- Bir vardiyada binlerce kg ürün geçer. $n_i$ çok büyük olduğu için düz p grafiğinin sınırları ($\sigma_z = 1$) gerçekçi olmayacak kadar daralır. Ürün karması, ekip ya da kalıp gibi olağan vardiya farkları bile alarm olur: düz p grafiği 239 vardiyanın 121'inde alarm verdi.
+- Laney p′ bu fazla yayılımı vardiyadan vardiyaya değişimden ($\sigma_z$) ölçer ve sınırları o oranda genişletir. Aynı veride alarm sayısı 4'e indi.
+- Daha sade (rotasız) v1 verisinde fark daha keskindi: düz p 54/258, Laney p′ 0/258. Bu v1 sayıları `v1.0` etiketiyle yeniden üretilebilir.
+
+**Raporun kuralları:**
+- **Yalnızca geçmiş:** sınırlar yalnızca raporlanan vardiya ve öncesiyle hesaplanır, çünkü rapor anında gelecek bilinmez. En az 20 nokta gerekir.
+- **Sebep grafikleri:** toplam oran kabarcık gibi küçük bir sebebin artışını gizler. Bu yüzden 23 sebebin her biri kendi grafiğinde izlenir; paydası, o sebebin aşamasına giren kg'dır.
+
+Formüllerin tamamı, kütle akışı ve kümülatif enerji: [docs/yontem.md](docs/yontem.md).
+
+## Kaybın bedeli
+
+Firenin TL bedeli **iki ayrı göstergedir ve toplanmaz**:
+
+$$\text{değişken kayıp} = \text{kg} \times (\text{kütük fiyatı} - \text{hurda değeri}) + \text{boşa giden elektrik ve doğalgaz TL'si} + \text{boşa giden malzeme TL'si}$$
+
+$$\text{kapasite kaybı} = \text{sabit maliyet} \times \frac{\text{fire kg}}{\text{kütük kg}}$$
+
+**Değişken kayıp** fiilen harcanan paradır. Fire hurda olarak satıldığı için kayıp kütük fiyatının tamamı değil, hurdayla arasındaki farktır. Bir fire, oluştuğu aşamaya kadar (o aşama dahil) harcanan bütün enerjiyi ve malzemeyi boşa götürür: toz boyada ayrılan bir profil, pres, fırın ve boyanın enerjisini de taşır.
+
+**Kapasite kaybı** bir fırsat maliyetidir ve teorik üst sınırdır. Yapısal firenin kaçınılmaz kısmı da buna dahildir. İkisi toplansaydı aynı fire iki kez sayılırdı.
+
+**Fiyatlar vardiya tarihine göre seçilir**, bu yüzden aynı fire kg'ı zamdan önce ve sonra farklı TL'ye mal olur. Boşa giden enerjinin TL'sindeki değişim, 1 Ocak'taki yıllık standart fiyata göre iki parçaya ayrılır:
+
+$$\text{fiyat sapması} = (f - f_\text{std}) \times \text{kWh}, \qquad \text{miktar sapması} = (\text{kWh} - \text{kWh}_\text{std}) \times f_\text{std}$$
+
+**CO2** için iki gösterge hesaplanır: ürün karbon ayak izi (beşikten kapıya) ve CBAM gömülü emisyon tahmini. İkisi de kg CO2-eşd./kg sağlam ürün cinsindendir ve brüt yöntemle hesaplanır. Tesis içinde boşa giden CO2 ile tedarik zincirindeki emisyon (hurdanın geri ergitilmesi) ayrı tutulur.
+
+Bütün değerler `parametreler` tablosundan gelir: değer, birim, kaynak ve geçerlilik dönemiyle. Kaynağı "varsayım" olan satırlar işaretlidir: [docs/parametreler.md](docs/parametreler.md).
+
+## Senaryo ve geri ödeme
+
+`POST /senaryo`, "bu fire şu oranda azalırsa?" sorusunu yıllık TL, kütük, enerji, CO2 ve CBAM etkisine çevirir. Bir yatırım tutarı verilirse geri ödeme süresini de hesaplar.
+
+Model "sağlam ürün sabit" varsayımına dayanır: talep aynı kalır, ürün daha az kütükle yapılır. Δ kg daha az fire, Δ kg daha az kütük alımı ve o kaleme kadar harcanmayan enerji ve malzeme demektir.
+
+| Senaryo | Yıllık tasarruf | Değişken kaybın payı | 1 yılda geri dönecek azami yatırım |
+|---|--:|--:|--:|
+| Yapısal fire −%10 | 4.927.926 TL | %7,4 | 4.927.926 TL |
+| Toz boya – kabarcık −%50 | 406.270 TL | %0,6 | 406.270 TL |
+
+Geri ödeme hesabı için `/senaryo` bir yatırım tutarı da alır; tutar verilmezse sonuç, bu iyileştirme için harcanabilecek azami tutar olarak okunmalıdır.
+
+Taban: son 120 vardiya (8 Nisan – 30 Haziran 2026), 30 Haziran fiyatları. Geri ödeme iskontosuz ve basittir. İstek ve cevap örnekleri: [docs/senaryo_api.md](docs/senaryo_api.md).
+
+## Rapor tasarımı
+
+Raporun tasarımında izlenen ilkeler:
+- **Okuma derinliği:** 1. sayfa tek başına yeterlidir. 2.–4. sayfalar sapmanın, maliyetin ve kaynakların ayrıntısıdır. Her sayfa zorunlu sayfa sonuyla başlar; 258 vardiyanın hepsi tam 4 sayfa çıkar (test edilir).
+- **Renk yalnızca anlam taşır** (IBCS yaklaşımı): kırmızı yalnızca "kontrol dışı", gri yardımcı bilgi. Renkler tek dosyada durur (`analiz/renkler.py`).
+- **Dipnot ve yorum ayrımı:** `.dipnot` tabloya ya da grafiğe aittir (7 pt, gri, "Not:"). `.yorum` metne aittir (9 pt, sol çizgili).
+- **Tutarlılık:**
+  - Sayılar sağa hizalıdır; Türkçe sayı biçimi kullanılır (%5,46, 18.909 kg).
+  - Font (Inter) repoya gömülüdür, rapor Windows'ta ve Docker'da aynı görünür.
+  - 1. sayfadaki öneri ile 2. sayfadaki sebep grafiği aynı sebebi gösterir.
+- **Yığın:** grafikler matplotlib ile PNG olarak çizilir, Jinja2 ile HTML'e, WeasyPrint ile PDF'e dönüştürülür. Etkileşimli grafik kütüphaneleri seçilmedi: PDF'te etkileşim yok ve resim dışa aktarımı ek bir tarayıcı ister.
+
+## Otomasyon: n8n ve e-posta
+
+```mermaid
+flowchart LR
+    T["Schedule Trigger<br/>0 8,20 * * *"] --> H["HTTP Request<br/>POST analiz:8000/vardiya-raporu"]
+    H --> I{"vardiya_kodu<br/>boş mu?"}
+    I -->|boş: raporlanacak vardiya yok| S(("dur"))
+    I -->|dolu| C["Convert to File<br/>pdf_base64 → PDF"]
+    C --> E["Send Email (SMTP)<br/>konu, düz metin, HTML + PDF eki"]
+```
+
+<p align="center"><img src="docs/gorseller/ekran/n8n_akisi.png" width="720" alt="n8n akışı"></p>
+
+**İş bölümü:**
+- **n8n:** vardiya bitişlerinde (08:00, 20:00) analiz servisini çağırır.
+- **Servis:** PDF'i base64 olarak ve e-postanın konusunu, düz metnini ve HTML'ini aynı JSON cevapta döndürür.
+- **E-posta metni Python'da üretilir** (`analiz/eposta.py`), n8n'de değil. Böylece metin test edilir ve rapordaki cümlelerle aynı kaynaktan gelir.
+- **Konu:** yalnızca üst sınır aşımı varsa alarm sayısını taşır ("Vardiya Fire Raporu – 11 Mart 2026 Gündüz (Ekip A) · 1 alarm").
+- **Tesis adı:** `TESIS_ADI` ortam değişkeninden okunur.
+
+<p align="center"><img src="docs/gorseller/ekran/eposta.png" width="620" alt="Örnek e-posta"></p>
+
+API, `http://localhost:8000/docs` adresinde denenebilir:
+
+<p align="center"><img src="docs/gorseller/ekran/api_docs.png" width="720" alt="FastAPI /docs sayfası"></p>
+
+<!-- İsteğe bağlı ekran görüntüsü; dosya eklenince yorumdan çıkarın:
+<p align="center"><img src="docs/gorseller/ekran/api_senaryo.png" width="720" alt="POST /senaryo denemesi"></p>
+-->
+
+## Bulgular
+
+Bütün sayılar dönemin tamamından (258 vardiya) hesaplanmıştır. Kaynak fonksiyonlarıyla birlikte [docs/uretilen/sayilar.json](docs/uretilen/sayilar.json) dosyasındadır.
+
+- **Yapısal fire, kaybın ana kalemi.** Dönem değişken kaybı 30.854.863 TL ve bunun %73,1'i yapısal fireden. Kontrol grafikleri yalnızca kusurlu fireyi izlediği için paranın çoğu grafiklerin görmediği yerde.
+- **Mart kabarcık artışı ilk gününde yakalandı.** Toz boya – kabarcık grafiği, Mart'ta toz boyanın çalıştığı 42 vardiyanın 23'ünde üst sınır aşımı verdi; diğer aylarda hiç vermedi. İlk alarm 2 Mart gündüz. Aynı artış toplam fire oranında görünmüyor.
+- **Zam sonrası artışın kaynağı fiyat.** 4 Nisan'dan sonra boşa giden enerjinin kütük kg başına TL'si 0,336'dan 0,362'ye çıktı. Fiyat sapması +87.226 TL, miktar sapması −1.160 TL: daha fazla enerji boşa gitmedi, aynı enerji daha pahalıya mal oldu.
+- **CO2'de de yapısal fire önde.** Tesis içinde fireyle boşa giden 224,7 t CO2'nin %69,0'ı yapısal fireden. Tedarik zincirindeki metal kaybı (321,0 t) daha büyük bir kalem, ama %2,0'lık ergitme kaybı varsayımına doğrusal bağlı.
+- **Kg başına en pahalı fire Ahşap desen:** 61,50 TL/kg, yapısal firenin (26,60 TL/kg) iki katından fazla. Bunun nedeni, fire oluştuğunda bütün aşamaların enerjisini ve malzemesini taşıması.
+- **Toplam grafik rota karmasına duyarlı.** Laney p′'nin toplam grafikte verdiği 4 alarmın 4'ü de tek rotalı vardiyalarda. Rotaların kusur oranı farklı: Polisaj %2,7, Ahşap desen %6,4. Sebep grafikleri bundan etkilenmiyor. Karmaya göre düzeltilmiş toplam grafik v3'te planlanıyor.
+- **Sonuçlar iki varsayıma duyarlı.** Değişken kaybın %87,9'u net malzeme, yani kütük–hurda fiyat farkı. Fark 1 TL/kg değişirse dönem kaybı 1.084.403 TL değişir; hurda kütüğün %80'i olsaydı kayıp %21,1 artardı.
+
+## Kurulum ve çalıştırma
+
+Gerekenler: Docker ve Docker Compose. Veri üreteci ve testler için Python 3.14.
+
+```bash
+git clone https://github.com/yesilyurteness/fire-analizi-raporlama.git
+cd fire-analizi-raporlama
+cp .env.example .env          # POSTGRES_PASSWORD'ü değiştirin; TESIS_ADI isteğe bağlı
+
+# 1. Veritabanı, migrasyonlar ve analiz servisi
+docker compose up -d --build postgres migrasyon analiz
+
+# 2. Sentetik veri (bilgisayardan, localhost:5433'e yazar)
+python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+python -m veri_uretici.uret   # UYARI: veritabanındaki mevcut veriyi silip yeniden yazar; yalnızca yeni kurulumda çalıştırın
+```
+
+**3. Bir rapor:** en kolayı `http://localhost:8000/docs` sayfasında `POST /vardiya-raporu` → "Try it out" → "Execute". Servis sıradaki raporlanmamış vardiyayı işler; PDF `raporlar/cikti/` klasörüne de yazılır. Komut satırından:
+
+```powershell
+# PowerShell
+Invoke-RestMethod -Method Post -Uri http://localhost:8000/vardiya-raporu
+```
+
+```bash
+# bash
+curl -X POST http://localhost:8000/vardiya-raporu
+```
+
+Cevap bir JSON'dur: `vardiya_kodu`, `durum`, `pdf_dosya_adi`, PDF'in kendisi base64 olarak (`pdf_base64`) ve e-posta metni (`eposta`). Bu yüzden konsolda uzun bir metin görünür; PDF'i açmak için `raporlar/cikti/` klasörüne bakın.
+
+**Belirli bir vardiyanın raporu:** isteğe tarih ve vardiya tipi verilirse o vardiyanın raporu yeniden üretilir. Bu bir yeniden üretimdir: kayıt tutulmaz, otomatik akışın sıradaki vardiyası değişmez. Olmayan vardiya için 404 döner.
+
+```powershell
+Invoke-RestMethod -Method Post -Uri http://localhost:8000/vardiya-raporu `
+  -ContentType "application/json" -Body '{"tarih": "2026-03-11", "vardiya_tipi": "gunduz"}'
+```
+
+**Bilmekte yarar olanlar:**
+- **Migrasyon:** `migrasyon` servisi tek seferliktir. `docker compose ps -a` çıktısındaki "Exited (0)" normaldir.
+- **PDF'ler** `raporlar/cikti/` klasörüne yazılır.
+- **API deneme sayfası:** `http://localhost:8000/docs`.
+- **Servisi kullanmadan tek bir vardiyanın raporu:** `python -m analiz.rapor 20260311-gunduz`. Windows'ta WeasyPrint için Pango gerekir (MSYS2).
+
+**n8n:**
+1. `docker compose up -d n8n` komutunu çalıştırın ve `http://localhost:5678` adresini açın.
+2. Import from File ile `n8n/vardiya_fire_raporu.json` dosyasını içe aktarın.
+3. Send Email düğümünde SMTP kimlik bilgisi oluşturup seçin; Gmail için uygulama şifresi kullanılır. Dosyadaki kimlik bilgisi bağlantısı başka kurulumda geçersizdir. Şifre n8n'in kendi şifreli deposunda kalır, repoya girmez.
+4. From ve To alanlarına gerçek adresleri yazın (dosyada yer tutucu adresler var).
+5. Akışı yayınlayın.
+
+**README görselleri ve sayıları:** `pip install -r requirements-docs.txt` ve `python docs/gorselleri_uret.py`. Script veritabanından yalnızca okur. Rapor sayfalarını, kontrol grafiği görselini, `sayilar.json`'u, rota şemasını ve parametre tablosunu yeniden üretir. `docs/gorseller/ekran/` altındaki ekran görüntülerine dokunmaz.
+
+## Proje yapısı ve testler
+
+```
+analiz/                 analiz servisi
+  veri_okuma.py           veritabanına dokunan tek modül
+  oranlar.py              randıman, fire oranları, aşamaya giren kg
+  kontrol_grafigi.py      Laney p′
+  kutle_akisi.py          aşama bazında kütle akışı
+  enerji_emisyon.py       kümülatif enerji, CO2, karbon göstergeleri
+  maliyet.py              değişken kayıp, kapasite kaybı
+  bedel_verisi.py         vardiya bedelleri, enerji sapması, parametre tablosu
+  senaryo.py              senaryo ve geri ödeme
+  yorumlar.py             kural tabanlı cümleler
+  rapor_verisi.py         raporun bütün verisi
+  grafikler.py, rapor.py  matplotlib, Jinja2, WeasyPrint
+  eposta.py               e-posta konusu ve gövdesi
+  servis.py               FastAPI: /vardiya-raporu, /senaryo
+  sablonlar/              rapor ve e-posta şablonları, Inter fontu
+veri_uretici/uret.py    sentetik veri üreteci
+veritabani/             başlangıç şeması, migrasyonlar, uygulayıcı
+n8n/                    akış dosyası
+testler/                pytest
+docs/                   ayrıntılı belgeler, görseller, görsel üretim script'i
+```
+
+**Testler:**
+- **Kapsam:** 219 test, `python -m pytest`. Hiçbiri veritabanı istemez; servis testleri veritabanı fonksiyonlarını sahteleriyle değiştirir.
+- **Yaklaşım:** her hesabın elle hesaplanmış bir örneği vardır. Kütle ve enerji dengeleri bütün dönemde kontrol edilir. Rapor testleri gerçek PDF üretip sayfa sayısını, sayfa altındaki boşluğu ve kutu metinlerinin taşmadığını ölçer.
+- **CI** (GitHub Actions) iki iş çalıştırır:
+  - Ubuntu'da bütün testler;
+  - boş bir PostgreSQL 17'de bütün migrasyonlar. Bu iş, ikinci çalışmanın hiçbir şey uygulamadığını ve her parametrenin veri döneminin her günü için tanımlı olduğunu da kontrol eder.
+
+<!-- İsteğe bağlı ekran görüntüsü; dosya eklenince yorumdan çıkarın:
+<p align="center"><img src="docs/gorseller/ekran/ci.png" width="720" alt="GitHub Actions çalışması"></p>
+-->
+
+## Sınırlamalar ve yol haritası
+
+- **Veri sentetiktir.** Analizin bulduğu örüntüler veriye konan örüntülerdir. Bu bir bilimsel bulgu değil, analiz zincirinin doğru çalıştığının kanıtıdır.
+- **Ekonomik parametrelerin çoğu varsayımdır.** Kütük ve hurda fiyatı, aşama tüketimleri ve sabit maliyet gibi değerler kaynak kolonunda gerekçeleriyle işaretlidir. Sonuçların bu varsayımlara duyarlılığı raporun 3. sayfasında ve [yöntemde](docs/yontem.md#duyarlılık) verilir.
+- **Toplam kontrol grafiği rota karmasına duyarlıdır** (bkz. Bulgular); düzeltmesi v3'te.
+- **Hata bildirimi:** servis hata verirse e-posta gitmez, hata n8n'in çalışma geçmişinde görünür. Ayrı bir hata bildirimi e-postası henüz yok. Hata veren vardiya atlanmaz, sonraki çağrıda yeniden denenir.
+- **Geri ödeme hesabı iskontosuzdur;** paranın zaman değeri dahil değildir.
+
+| Sürüm | Soru | Durum |
 |---|---|---|
-| Veri üretimi | Python (NumPy, pandas) | Kalıp değişim sayısı, arıza süresi, fire oranı gibi değişkenler süreçlerine uygun olasılık dağılımlarından üretilir; sabit bir seed ile veri seti her seferinde birebir tekrar oluşturulabilir. |
-| Veritabanı | PostgreSQL | Ücretsiz, açık kaynak ve kapasite sınırı olmayan, üretim ortamlarında yaygın kullanılan ilişkisel veritabanı. Referans tablolar ve yabancı anahtarlar ile veri bütünlüğü sağlanır. |
-| Veri okuma | SQLAlchemy | Veritabanı erişimini tek bir katmanda toplar; PostgreSQL, Microsoft SQL Server ve Oracle'ı aynı arayüzle destekler. |
-| Servis | FastAPI | Analiz servisini bağımsız, test edilebilir bir HTTP servisi olarak sunar; hata durumunda anlamlı yanıt döndürerek iş akışının hatayı yakalamasını sağlar. |
-| Analiz | pandas, NumPy, SciPy | Randıman zinciri, fire dağılımı ve kontrol sınırları adım adım ve birim testleriyle doğrulanabilir şekilde hesaplanır. |
-| Raporlama | Plotly, Jinja2, WeasyPrint | Grafikler ve HTML şablonundan her cihazda açılabilen tek sayfalık PDF rapor üretilir. |
-| Orkestrasyon | n8n | Vardiya sonu tetikleme, servis çağrısı, hata bildirimi ve rapor teslimini görsel bir iş akışında yönetir. |
-| Teslim | E-posta (SMTP) | Her kurumda bulunan, resmi ve kayıt altında tutulan iletişim kanalı; rapor PDF eki olarak doğrudan yöneticinin gelen kutusuna ulaşır. |
-| Çalıştırma ortamı | Docker Compose | Veritabanı, n8n ve analiz servisi tek komutla, her bilgisayarda aynı şekilde çalışır. |
-| Test ve sürüm kontrolü | pytest, Git | Hesaplamaların doğruluğu birim testleriyle güvence altına alınır. |
+| v1 | Ne oldu? Fire tespiti ve otomatik vardiya raporu | `v1.0` |
+| v2 | Bunun bedeli ne? TL, enerji, CO2, senaryo | bu sürüm |
+| v3 | Neden oldu? Proses verisi, ML ile fire tahmini, OEE, karmaya göre düzeltilmiş kontrol grafiği | planlandı |
+| v4 | Ne yapmalıyız? Onaylı öneri akışı, aksiyon takibi, Monte Carlo, NPV | planlandı |
 
-### Gerçek üretim ortamına entegrasyon
+Ayrıntı: [YOL_HARITASI.md](YOL_HARITASI.md).
 
-Sistem, sentetik veri yerine gerçek bir üretim ortamında çalışacak şekilde tasarlanmıştır:
+## Lisans
 
-- **Veri kaynağı değiştirilebilir.** Veri okuma işlemleri ayrı bir katmanda toplandığı için gerçek bir ERP veya MES sistemine (SQL Server, Oracle ya da API üzerinden SAP gibi) geçişte yalnızca bu katman ve bağlantı ayarları uyarlanır; analiz ve raporlama kodu değişmez.
-- **Kurum sunucusunda çalışabilir.** Tüm servisler Docker konteynerleri olarak paketlendiği için tesis içindeki bir sunucuya ya da bulut ortamına aynı yapılandırmayla kurulabilir.
-- **Teslim kanalı esnektir.** Rapor teslimi n8n iş akışında tek bir adımdır; alıcı listesi kolayca değiştirilebilir, gerekirse Microsoft Teams gibi kurumsal mesajlaşma araçlarına uyarlanabilir.
-- **Lisans maliyeti yoktur.** Kullanılan teknolojilerin tamamı kurum içi kullanımda kendi sunucunuzda ücretsiz çalıştırılabilir.
+Kod [MIT lisansı](LICENSE) ile yayımlanmıştır. Repodaki Inter fontu SIL Open Font License 1.1 ile dağıtılır ([OFL.txt](analiz/sablonlar/yazi_tipleri/OFL.txt)).

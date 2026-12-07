@@ -1,11 +1,22 @@
 """Analiz servisi: HTTP uç noktaları.
 
-POST /vardiya-raporu (n8n vardiya sonunda çağırır): başarılı raporu olmayan en eski
+POST /vardiya-raporu (n8n vardiya sonunda gövdesiz çağırır): başarılı raporu olmayan en eski
 vardiyayı raporlar, sonucu vardiya_raporlari tablosuna yazar ve PDF'i cevabın içinde
-(base64) ve e-postanın konusunu ve gövdesini (analiz.eposta) döndürür. n8n ayrı bir konteynerde çalıştığı için servisin diskini göremez.
+(base64) ve e-postanın konusunu ve gövdesini (analiz.eposta) döndürür. n8n ayrı bir
+konteynerde çalıştığı için servisin diskini göremez. Gövdeyle (tarih + vardiya_tipi)
+çağrılırsa o vardiyanın raporu yeniden üretilir ama tabloya yazılmaz: sıradaki vardiya
+(siradaki_vardiyayi_bul) ve otomatik akış etkilenmez.
 
 POST /senaryo: "şu kalemin firesi yüzde şu kadar azalırsa" sorusunun yıllık tasarrufu,
 enerji, CO2 ve ROI'si (analiz.senaryo). Sonuç veritabanına yazılmaz.
+
+Cevap modelleri (Pydantic) /docs'ta cevabın gerçek yapısını gösterir; FastAPI cevabı bu
+modellere göre doğrular ve modelde olmayan alanı atar (testler alanların eksiksiz olduğunu
+kontrol eder).
+
+Uç nokta fonksiyonları düz def (async değil): WeasyPrint ve pandas bloklayan kod; FastAPI
+düz def fonksiyonlarını ayrı bir iş parçacığında çalıştırır, sunucu kilitlenmez.
+Docstring'ler /docs'ta açıklama olarak görünür; bu yüzden kullanıcıya yöneliktir.
 
 Çalıştırma: uvicorn analiz.servis:uygulama --reload
 """
@@ -15,9 +26,9 @@ import logging
 from datetime import date
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Body, FastAPI, HTTPException
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from analiz.eposta import eposta_olustur
 from analiz.rapor import CIKTI_KLASORU, PROJE_KLASORU, pdf_olustur
@@ -34,43 +45,113 @@ logging.basicConfig(level=logging.WARNING, format="%(asctime)s %(levelname)s %(m
 log = logging.getLogger(__name__)
 log.setLevel(logging.INFO)
 
-uygulama = FastAPI(title="Fire analizi servisi")
+uygulama = FastAPI(title="Fire analizi servisi", version="2.0.0")   # /docs başlığındaki sürüm
 
 
-@uygulama.post("/vardiya-raporu")
-def vardiya_raporu():
-    """Sıradaki vardiyanın raporunu üretir.
+# --- Vardiya raporu: istek ve cevap modelleri -------------------------------------------------
 
-    Düz def (async değil): WeasyPrint ve pandas bloklayan kod; FastAPI düz def
-    fonksiyonlarını ayrı bir iş parçacığında çalıştırır, sunucu kilitlenmez.
+class VardiyaSecimi(BaseModel):
+    """Raporu yeniden üretilecek vardiya (vardiyalar tablosundaki tarih ve vardiya_tipi)."""
+    # Yanlış yazılmış alan (ör. "vardiya") sessizce yok sayılmasın, 422 versin.
+    model_config = ConfigDict(extra="forbid", json_schema_extra={
+        "examples": [{"tarih": "2026-03-11", "vardiya_tipi": "gunduz"}]})
+
+    tarih: date = Field(description="Vardiyanın tarihi (gece vardiyası başladığı günün tarihini taşır)")
+    vardiya_tipi: Literal["gunduz", "gece"] = Field(description="gunduz (08–20) ya da gece (20–08)")
+
+
+class Durum(BaseModel):
+    """Raporun 1. sayfasındaki durum bandı."""
+    seviye: Literal["kritik", "dikkat", "bilgi", "iyi"]
+    simge: str = Field(description="● kritik, ▲ dikkat, ▼ bilgi, ✓ iyi; – yeterli geçmiş yok")
+    metin: str
+
+
+class Eposta(BaseModel):
+    """Raporu gönderen e-posta; n8n Send Email düğümü alanları buradan alır."""
+    konu: str
+    metin: str = Field(description="Düz metin gövde")
+    html: str = Field(description="HTML gövde (satır içi stil)")
+
+
+class VardiyaRaporu(BaseModel):
+    vardiya_kodu: str = Field(examples=["20260311-gunduz"])
+    durum: Durum
+    pdf_dosya_adi: str = Field(examples=["20260311-gunduz.pdf"])
+    pdf_base64: str = Field(description="PDF raporun kendisi, base64 ile kodlanmış")
+    eposta: Eposta
+
+
+class VardiyaKalmadi(BaseModel):
+    vardiya_kodu: None = Field(description="Raporlanacak vardiya kalmadıysa boş")
+    mesaj: str
+
+
+class Hata(BaseModel):
+    detail: str
+
+
+class RaporHatasi(BaseModel):
+    vardiya_kodu: str
+    mesaj: str
+
+
+@uygulama.post(
+    "/vardiya-raporu",
+    response_model=VardiyaRaporu | VardiyaKalmadi,
+    responses={404: {"model": Hata, "description": "Böyle bir vardiya yok"},
+               500: {"model": RaporHatasi, "description": "Rapor oluşturulamadı"}},
+)
+def vardiya_raporu(secim: VardiyaSecimi | None = Body(default=None)):
+    """Vardiya raporunu (PDF) ve e-posta metnini üretir.
+
+    - **Gövdesiz:** raporu henüz oluşturulmamış en eski vardiyayı raporlar ve vardiyayı
+      raporlanmış olarak kaydeder. Otomatik akış (n8n) böyle çağırır. Raporlanacak
+      vardiya kalmadıysa `vardiya_kodu` boş döner.
+    - **Gövdeyle** (`tarih`, `vardiya_tipi`): o vardiyanın raporunu yeniden üretir;
+      kayıt tutulmaz, sıradaki vardiya değişmez. Böyle bir vardiya yoksa 404.
+
+    PDF ayrıca sunucuda `raporlar/cikti/` klasörüne yazılır.
     """
     motor = motor_olustur()
-    vardiya_kodu = siradaki_vardiyayi_bul(motor)
-    if vardiya_kodu is None:
-        log.info("Raporlanacak vardiya kalmadı.")
-        return {"vardiya_kodu": None, "mesaj": "Raporlanacak vardiya kalmadı."}
+    kayit_tut = secim is None   # yalnızca otomatik akış vardiya_raporlari'na yazar
+    vardiyalar = vardiyalari_oku(motor)
+
+    if kayit_tut:
+        vardiya_kodu = siradaki_vardiyayi_bul(motor)
+        if vardiya_kodu is None:
+            log.info("Raporlanacak vardiya kalmadı.")
+            return {"vardiya_kodu": None, "mesaj": "Raporlanacak vardiya kalmadı."}
+    else:
+        vardiya_kodu = f"{secim.tarih:%Y%m%d}-{secim.vardiya_tipi}"
+        if vardiya_kodu not in set(vardiyalar["vardiya_kodu"]):
+            raise HTTPException(status_code=404, detail=f"Vardiya bulunamadı: {vardiya_kodu}")
 
     try:
         pres_calismalari, fire_kayitlari = uretim_verilerini_oku(motor)
         veri = rapor_verisi_hazirla(
-            vardiya_kodu, vardiyalari_oku(motor), pres_calismalari, fire_kayitlari,
+            vardiya_kodu, vardiyalar, pres_calismalari, fire_kayitlari,
             kusur_sebeplerini_oku(motor), rota_asamalari_oku(motor), parametreleri_oku(motor),
         )
         pdf_yolu = pdf_olustur(veri, CIKTI_KLASORU / f"{vardiya_kodu}.pdf")
         eposta = eposta_olustur(veri)
     except Exception as hata:
-        # Vardiya atlanmaz: başarılı satırı olmadığı için sonraki çağrıda yeniden denenir.
         log.exception("%s raporu oluşturulamadı.", vardiya_kodu)
-        rapor_kaydini_yaz(motor, vardiya_kodu, "hata", None)
+        if kayit_tut:
+            # Vardiya atlanmaz: başarılı satırı olmadığı için sonraki çağrıda yeniden denenir.
+            rapor_kaydini_yaz(motor, vardiya_kodu, "hata", None)
         return JSONResponse(
             status_code=500,
             content={"vardiya_kodu": vardiya_kodu, "mesaj": f"Rapor oluşturulamadı: {hata}"},
         )
 
-    # Proje klasörüne göre, "/" ile: Windows'ta da Docker'da da aynı biçimde saklanır.
-    rapor_kaydini_yaz(motor, vardiya_kodu, "basarili",
-                      pdf_yolu.relative_to(PROJE_KLASORU).as_posix())
-    log.info("%s raporu oluşturuldu: %s", vardiya_kodu, pdf_yolu)
+    if kayit_tut:
+        # Proje klasörüne göre, "/" ile: Windows'ta da Docker'da da aynı biçimde saklanır.
+        rapor_kaydini_yaz(motor, vardiya_kodu, "basarili",
+                          pdf_yolu.relative_to(PROJE_KLASORU).as_posix())
+        log.info("%s raporu oluşturuldu: %s", vardiya_kodu, pdf_yolu)
+    else:
+        log.info("%s raporu yeniden üretildi (kayıt tutulmadı): %s", vardiya_kodu, pdf_yolu)
     return {
         "vardiya_kodu": vardiya_kodu,
         "durum": veri["durum"],
@@ -81,22 +162,24 @@ def vardiya_raporu():
     }
 
 
-# --- Senaryo ------------------------------------------------------------------------------
+# --- Senaryo: istek ve cevap modelleri --------------------------------------------------------
 
 class Degisiklik(BaseModel):
     """Bir kalemin firesindeki azalma. asama için ad, sebep için sebep_id gerekir."""
-    tur: Literal["yapisal", "asama", "sebep"]
+    tur: Literal["yapisal", "asama", "sebep"] = Field(
+        description="yapisal: yapısal fire; asama: bir aşamanın bütün kusurları; sebep: tek kusur sebebi")
     azalma_orani: float = Field(gt=0, le=1, description="0'dan büyük, en fazla 1 (0,2 = %20)")
-    ad: str | None = Field(default=None, description="Aşama adı (tur = asama)")
-    sebep_id: int | None = Field(default=None, description="Sebep numarası (tur = sebep)")
+    ad: str | None = Field(default=None, description="Aşama adı (tur = asama), ör. \"Toz boya\"")
+    sebep_id: int | None = Field(default=None, description="Sebep numarası (tur = sebep), ör. 7 = kabarcık")
 
 
 class SenaryoIstegi(BaseModel):
     degisiklikler: list[Degisiklik] = Field(min_length=1)
     baslangic: date | None = Field(default=None, description="Taban dönem başı; boşsa son 120 vardiya")
     bitis: date | None = Field(default=None, description="Taban dönem sonu (dahil)")
-    fiyat_tarihi: date | None = Field(default=None, description="Boşsa taban dönemin son vardiyası")
-    yatirim_tl: float | None = Field(default=None, gt=0)
+    fiyat_tarihi: date | None = Field(default=None, description="Fiyatların alınacağı tarih; boşsa taban dönemin son vardiyası")
+    yatirim_tl: float | None = Field(default=None, gt=0,
+                                     description="İsteğe bağlı; verilirse geri ödeme süresi hesaplanır")
 
     # /docs'taki "Try it out" bu gövdeyle açılır.
     model_config = {"json_schema_extra": {"examples": [{
@@ -108,12 +191,91 @@ class SenaryoIstegi(BaseModel):
     }]}}
 
 
-@uygulama.post("/senaryo")
-def senaryo(istek: SenaryoIstegi):
-    """Fire azalma senaryosunun yıllık etkisi (sağlam ürün sabit modeli).
+class Taban(BaseModel):
+    baslangic: date
+    bitis: date
+    vardiya_sayisi: int
+    fiyat_tarihi: date
+    yillik_vardiya_sayisi: float
+    yillik_degisken_kayip_tl: float
+    yillik_kapasite_kaybi_tl: float
 
-    Değişken tasarruf ve kapasite kazancı (fırsat, teorik üst sınır) ayrı döner,
-    toplanmaz; ROI yalnızca değişken tasarrufla. Hatalı istek 422.
+
+class YillikEtki(BaseModel):
+    """Yıllık azalma: fire, boşa gitmeyen enerji ve CO2, değişken tasarruf ve kalemleri."""
+    fire_kg: float
+    elektrik_kwh: float
+    dogalgaz_kwh: float
+    co2_tesis_ici_kg: float
+    co2_tedarik_zinciri_kg: float
+    net_malzeme_tl: float
+    elektrik_tl: float
+    dogalgaz_tl: float
+    malzeme_tl: float
+    degisken_tasarruf_tl: float
+    degisken_kaybin_payi: float = Field(description="Tasarrufun taban değişken kayba oranı (0,074 = %7,4)")
+
+
+class OnceSonra(BaseModel):
+    once: float
+    sonra: float
+
+
+class OnceSonraDegisim(OnceSonra):
+    degisim: float
+
+
+class Kapasite(BaseModel):
+    yillik_kazanc_tl: float = Field(description="Fırsat maliyeti; değişken tasarrufla toplanmaz")
+
+
+class Etki(BaseModel):
+    yillik: YillikEtki
+    randiman: OnceSonra
+    cbam_tahmini_kg_kg: OnceSonraDegisim
+    karbon_ayak_izi_kg_kg: OnceSonraDegisim
+
+
+class DegisiklikSonucu(Etki):
+    tur: Literal["yapisal", "asama", "sebep"]
+    ad: str | None
+    sebep_id: int | None
+    etiket: str = Field(examples=["Toz boya – kabarcık"])
+    azalma_orani: float
+    kapasite: Kapasite
+
+
+class KapasiteToplam(Kapasite):
+    aciklama: str
+
+
+class Yatirim(BaseModel):
+    tutar_tl: float
+    geri_odeme_suresi_ay: float | None = Field(description="İskontosuz basit geri ödeme; tasarruf yoksa boş")
+    yillik_getiri_orani: float | None
+
+
+class SenaryoCevabi(BaseModel):
+    taban: Taban
+    varsayim: str
+    degisiklikler: list[DegisiklikSonucu]
+    toplam: Etki = Field(description="Bütün değişiklikler birlikte")
+    kapasite: KapasiteToplam
+    yatirim: Yatirim | None = Field(description="yatirim_tl verilmediyse boş")
+
+
+@uygulama.post("/senaryo", response_model=SenaryoCevabi,
+               responses={422: {"description": "Hatalı istek (ör. aynı kalem iki kez)"}})
+def senaryo(istek: SenaryoIstegi):
+    """Fire azalma senaryosunun yıllık etkisi.
+
+    Model "sağlam ürün sabit"tir: aynı ürün daha az kütükle yapılır. Daha az fire, o kadar
+    daha az kütük alımı ve o kaleme kadar harcanmayan enerji ve malzeme demektir. Sonuç
+    yıllık değişken tasarruf, enerji, CO2 ve CBAM etkisidir.
+
+    Kapasite kazancı (fırsat maliyeti, teorik üst sınır) ayrı döner, tasarrufla toplanmaz.
+    `yatirim_tl` verilirse geri ödeme süresi hesaplanır; verilmezse yıllık tasarruf, bu
+    iyileştirme için bir yılda geri dönecek azami yatırım olarak okunabilir.
     """
     motor = motor_olustur()
     pres_calismalari, fire_kayitlari = uretim_verilerini_oku(motor)

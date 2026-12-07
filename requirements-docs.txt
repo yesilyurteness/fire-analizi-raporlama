@@ -1,0 +1,3 @@
+# Yalnızca README görsellerini üreten script (docs/gorselleri_uret.py) için; Docker imajına girmez.
+-r requirements.txt
+pypdfium2>=4.30

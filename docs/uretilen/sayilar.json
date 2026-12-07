@@ -1,0 +1,357 @@
+{
+  "vardiya_sayisi": {
+    "deger": 258,
+    "metin": "258",
+    "kaynak": "SQL: count(*) from vardiyalar"
+  },
+  "pres_calismasi_sayisi": {
+    "deger": 591,
+    "metin": "591",
+    "kaynak": "SQL: count(*) from pres_calismalari"
+  },
+  "fire_kaydi_sayisi": {
+    "deger": 4617,
+    "metin": "4.617",
+    "kaynak": "SQL: count(*) from fire_kayitlari"
+  },
+  "donem": {
+    "deger": "2026-01-01 – 2026-06-30",
+    "metin": "1 Ocak 2026 – 30 Haziran 2026",
+    "kaynak": "SQL: min/max(tarih) from vardiyalar"
+  },
+  "rota_payi.Ahşap desen": {
+    "deger": 0.08798646362098139,
+    "metin": "%8,8",
+    "kaynak": "SQL: count(*) from pres_calismalari group by rota (pres çalışması sayısına göre)"
+  },
+  "rota_payi.Eloksal": {
+    "deger": 0.19796954314720813,
+    "metin": "%19,8",
+    "kaynak": "SQL: count(*) from pres_calismalari group by rota (pres çalışması sayısına göre)"
+  },
+  "rota_payi.Polisaj": {
+    "deger": 0.11505922165820642,
+    "metin": "%11,5",
+    "kaynak": "SQL: count(*) from pres_calismalari group by rota (pres çalışması sayısına göre)"
+  },
+  "rota_payi.Toz boya": {
+    "deger": 0.5989847715736041,
+    "metin": "%59,9",
+    "kaynak": "SQL: count(*) from pres_calismalari group by rota (pres çalışması sayısına göre)"
+  },
+  "donem.randiman": {
+    "deger": 0.8073796058590537,
+    "metin": "%80,7",
+    "kaynak": "oranlar.vardiya_oranlarini_hesapla, bütün dönemin kg toplamlarından"
+  },
+  "donem.yapisal_fire_orani": {
+    "deger": 0.1505689496556717,
+    "metin": "%15,1",
+    "kaynak": "oranlar.vardiya_oranlarini_hesapla, bütün dönemin kg toplamlarından"
+  },
+  "donem.kusur_fire_orani": {
+    "deger": 0.04950542421098107,
+    "metin": "%4,95",
+    "kaynak": "oranlar.vardiya_oranlarini_hesapla, bütün dönemin kg toplamlarından"
+  },
+  "toplam_alarm.p": {
+    "deger": 121,
+    "metin": "121/239 (üst 57, alt 64)",
+    "kaynak": "kontrol_grafigi.laney_p_hesapla, her vardiyada yalnızca o vardiya ve öncesiyle (en az 20 nokta); düz p: σ_z çarpanı olmadan"
+  },
+  "toplam_alarm.laney": {
+    "deger": 4,
+    "metin": "4/239 (üst 1, alt 3)",
+    "kaynak": "kontrol_grafigi.laney_p_hesapla, her vardiyada yalnızca o vardiya ve öncesiyle (en az 20 nokta); düz p: σ_z çarpanı olmadan"
+  },
+  "toplam_alarm.laney_tek_rotali": {
+    "deger": 4,
+    "metin": "4/4",
+    "kaynak": "laney alarmlı vardiyalar × pres_calismalari'nda farklı rota sayısı"
+  },
+  "rota_kusur_orani.Ahşap desen": {
+    "deger": 0.06436332639022924,
+    "metin": "%6,4",
+    "kaynak": "kutle_akisi.kutle_akisini_hesapla: rotanın kusurlu kg'ı ÷ pres çıkışı (dönem)"
+  },
+  "rota_kusur_orani.Eloksal": {
+    "deger": 0.04730754734012693,
+    "metin": "%4,7",
+    "kaynak": "kutle_akisi.kutle_akisini_hesapla: rotanın kusurlu kg'ı ÷ pres çıkışı (dönem)"
+  },
+  "rota_kusur_orani.Polisaj": {
+    "deger": 0.027403251322315376,
+    "metin": "%2,7",
+    "kaynak": "kutle_akisi.kutle_akisini_hesapla: rotanın kusurlu kg'ı ÷ pres çıkışı (dönem)"
+  },
+  "rota_kusur_orani.Toz boya": {
+    "deger": 0.05241272217846239,
+    "metin": "%5,2",
+    "kaynak": "kutle_akisi.kutle_akisini_hesapla: rotanın kusurlu kg'ı ÷ pres çıkışı (dönem)"
+  },
+  "kabarcik_ust_alarm.ocak": {
+    "deger": 0,
+    "metin": "0/21",
+    "kaynak": "laney_p_hesapla, Toz boya – kabarcık, payda aşamaya giren kg, yalnızca geçmişle"
+  },
+  "kabarcik_ust_alarm.subat": {
+    "deger": 0,
+    "metin": "0/35",
+    "kaynak": "laney_p_hesapla, Toz boya – kabarcık, payda aşamaya giren kg, yalnızca geçmişle"
+  },
+  "kabarcik_ust_alarm.mart": {
+    "deger": 23,
+    "metin": "23/42",
+    "kaynak": "laney_p_hesapla, Toz boya – kabarcık, payda aşamaya giren kg, yalnızca geçmişle"
+  },
+  "kabarcik_ust_alarm.nisan": {
+    "deger": 0,
+    "metin": "0/42",
+    "kaynak": "laney_p_hesapla, Toz boya – kabarcık, payda aşamaya giren kg, yalnızca geçmişle"
+  },
+  "kabarcik_ust_alarm.mayis": {
+    "deger": 0,
+    "metin": "0/39",
+    "kaynak": "laney_p_hesapla, Toz boya – kabarcık, payda aşamaya giren kg, yalnızca geçmişle"
+  },
+  "kabarcik_ust_alarm.haziran": {
+    "deger": 0,
+    "metin": "0/40",
+    "kaynak": "laney_p_hesapla, Toz boya – kabarcık, payda aşamaya giren kg, yalnızca geçmişle"
+  },
+  "kabarcik_mart_ilk_alarm": {
+    "deger": "20260302-gunduz",
+    "metin": "2 Mart 2026 gündüz",
+    "kaynak": "laney_p_hesapla, kabarcık, Mart'taki ilk üst sınır aşımı"
+  },
+  "toplam_alarm.p_butun_donem": {
+    "deger": 137,
+    "metin": "137/258",
+    "kaynak": "vardiya_oranlarini_hesapla; düz p, p̄ bütün vardiyalardan (v1 ile aynı yöntem)"
+  },
+  "v1.toplam_alarm.p_butun_donem": {
+    "deger": 54,
+    "metin": "54/258",
+    "kaynak": "CLAUDE.md, v1.0 etiketi (v1 verisi, v1 kodu; bütün dönem tek grafik)"
+  },
+  "v1.toplam_alarm.laney": {
+    "deger": 0,
+    "metin": "0/258",
+    "kaynak": "CLAUDE.md, v1.0 etiketi (v1 verisi, v1 kodu; bütün dönem tek grafik)"
+  },
+  "donem.degisken_kayip_tl": {
+    "deger": 30854863.35804401,
+    "metin": "30.854.863 TL",
+    "kaynak": "bedel_verisi.vardiya_bedelleri (her vardiya kendi tarihinin parametreleriyle), dönem toplamı"
+  },
+  "donem.net_malzeme_payi": {
+    "deger": 0.8786323143100964,
+    "metin": "%87,9",
+    "kaynak": "bedel_verisi.vardiya_bedelleri (her vardiya kendi tarihinin parametreleriyle), dönem toplamı"
+  },
+  "donem.kapasite_kaybi_tl": {
+    "deger": 14901031.72579759,
+    "metin": "14.901.032 TL",
+    "kaynak": "bedel_verisi.vardiya_bedelleri (her vardiya kendi tarihinin parametreleriyle), dönem toplamı"
+  },
+  "donem.kapasite_yapisal_payi": {
+    "deger": 0.7810052784992507,
+    "metin": "%78,1",
+    "kaynak": "bedel_verisi.vardiya_bedelleri (her vardiya kendi tarihinin parametreleriyle), dönem toplamı"
+  },
+  "kalem_payi.Yapısal fire": {
+    "deger": 0.730848714678396,
+    "metin": "%73,1",
+    "kaynak": "bedel_verisi.vardiya_bedelleri (her vardiya kendi tarihinin parametreleriyle), dönem toplamı; kalem_tablosu mantığı"
+  },
+  "kalem_payi.Toz boya": {
+    "deger": 0.12531962259777527,
+    "metin": "%12,5",
+    "kaynak": "bedel_verisi.vardiya_bedelleri (her vardiya kendi tarihinin parametreleriyle), dönem toplamı; kalem_tablosu mantığı"
+  },
+  "kalem_payi.Pres": {
+    "deger": 0.03314046172378909,
+    "metin": "%3,3",
+    "kaynak": "bedel_verisi.vardiya_bedelleri (her vardiya kendi tarihinin parametreleriyle), dönem toplamı; kalem_tablosu mantığı"
+  },
+  "kalem_payi.Eloksal": {
+    "deger": 0.030628562006113164,
+    "metin": "%3,1",
+    "kaynak": "bedel_verisi.vardiya_bedelleri (her vardiya kendi tarihinin parametreleriyle), dönem toplamı; kalem_tablosu mantığı"
+  },
+  "kalem_payi.Kesme": {
+    "deger": 0.02066713162071915,
+    "metin": "%2,1",
+    "kaynak": "bedel_verisi.vardiya_bedelleri (her vardiya kendi tarihinin parametreleriyle), dönem toplamı; kalem_tablosu mantığı"
+  },
+  "kalem_payi.Paketleme": {
+    "deger": 0.012686110689644621,
+    "metin": "%1,3",
+    "kaynak": "bedel_verisi.vardiya_bedelleri (her vardiya kendi tarihinin parametreleriyle), dönem toplamı; kalem_tablosu mantığı"
+  },
+  "kalem_payi.Termik fırın": {
+    "deger": 0.012511746976424558,
+    "metin": "%1,3",
+    "kaynak": "bedel_verisi.vardiya_bedelleri (her vardiya kendi tarihinin parametreleriyle), dönem toplamı; kalem_tablosu mantığı"
+  },
+  "kalem_payi.Kürleme": {
+    "deger": 0.011935640665800893,
+    "metin": "%1,2",
+    "kaynak": "bedel_verisi.vardiya_bedelleri (her vardiya kendi tarihinin parametreleriyle), dönem toplamı; kalem_tablosu mantığı"
+  },
+  "kalem_payi.Ahşap desen": {
+    "deger": 0.008941732283512856,
+    "metin": "%0,9",
+    "kaynak": "bedel_verisi.vardiya_bedelleri (her vardiya kendi tarihinin parametreleriyle), dönem toplamı; kalem_tablosu mantığı"
+  },
+  "kalem_payi.Kimyasal ön işlem": {
+    "deger": 0.008527198384866843,
+    "metin": "%0,9",
+    "kaynak": "bedel_verisi.vardiya_bedelleri (her vardiya kendi tarihinin parametreleriyle), dönem toplamı; kalem_tablosu mantığı"
+  },
+  "kalem_payi.Polisaj": {
+    "deger": 0.004793078372957514,
+    "metin": "%0,5",
+    "kaynak": "bedel_verisi.vardiya_bedelleri (her vardiya kendi tarihinin parametreleriyle), dönem toplamı; kalem_tablosu mantığı"
+  },
+  "kg_basina_en_pahali": {
+    "deger": "Ahşap desen",
+    "metin": "Ahşap desen 61,50 TL/kg (yapısal fire 26,60)",
+    "kaynak": "bedel_verisi.vardiya_bedelleri (her vardiya kendi tarihinin parametreleriyle), dönem toplamı; değişken kayıp ÷ kg"
+  },
+  "hurda.1_tl_kg": {
+    "deger": 1084403.2000000002,
+    "metin": "1.084.403 TL",
+    "kaynak": "dönem fire kg (yapısal + kusurlu): fark 1 TL/kg → kayıp bu kadar TL"
+  },
+  "hurda.yuzde_80": {
+    "deger": 0.21087175543442316,
+    "metin": "%+21,1",
+    "kaynak": "bedel_verisi.yontem_degerleri mantığı, dönem toplamı"
+  },
+  "co2.tesis_ici_t": {
+    "deger": 224.69974004435497,
+    "metin": "224,7 t",
+    "kaynak": "enerji_emisyon.enerji_ve_emisyon_hesapla: kalemlerin co2_kg toplamı"
+  },
+  "co2.yapisal_payi": {
+    "deger": 0.6895627722818659,
+    "metin": "%69,0",
+    "kaynak": "enerji_ve_emisyon_hesapla: yapısal fire kaleminin tesis içi CO2 payı"
+  },
+  "co2.tedarik_ergitme_t": {
+    "deger": 201.525490688,
+    "metin": "201,5 t",
+    "kaynak": "enerji_ve_emisyon_hesapla: tedarik_co2_ergitme_kg toplamı"
+  },
+  "co2.tedarik_metal_kaybi_t": {
+    "deger": 320.9833472,
+    "metin": "321,0 t",
+    "kaynak": "enerji_ve_emisyon_hesapla: tedarik_co2_metal_kaybi_kg toplamı"
+  },
+  "donem.karbon_ayak_izi": {
+    "deger": 18.764442627072224,
+    "metin": "18,76 kg CO2-eşd./kg",
+    "kaynak": "enerji_ve_emisyon_hesapla: karbon_ayak_izi_kg_kg, sağlam ürünle ağırlıklı ortalama"
+  },
+  "donem.cbam": {
+    "deger": 2.2226278957001444,
+    "metin": "2,22 kg CO2-eşd./kg",
+    "kaynak": "enerji_ve_emisyon_hesapla: cbam_tahmini_kg_kg, sağlam ürünle ağırlıklı ortalama"
+  },
+  "zam.once.fiyat_sapmasi": {
+    "deger": 0.0,
+    "metin": "0 TL",
+    "kaynak": "bedel_verisi.enerji_sapmasi, her vardiya (önceki 30 vardiya, yıllık standart fiyat)"
+  },
+  "zam.once.miktar_sapmasi": {
+    "deger": -3906.1547678804454,
+    "metin": "−3.906 TL",
+    "kaynak": "bedel_verisi.enerji_sapmasi, her vardiya (önceki 30 vardiya, yıllık standart fiyat)"
+  },
+  "zam.once.enerji_tl_kutuk_kg": {
+    "deger": 0.33601030344400706,
+    "metin": "0,336 TL/kg",
+    "kaynak": "boşa giden enerji TL ÷ kütük kg, dönem toplamlarından"
+  },
+  "zam.sonra.fiyat_sapmasi": {
+    "deger": 87226.45610898183,
+    "metin": "+87.226 TL",
+    "kaynak": "bedel_verisi.enerji_sapmasi, her vardiya (önceki 30 vardiya, yıllık standart fiyat)"
+  },
+  "zam.sonra.miktar_sapmasi": {
+    "deger": -1160.2334057475678,
+    "metin": "−1.160 TL",
+    "kaynak": "bedel_verisi.enerji_sapmasi, her vardiya (önceki 30 vardiya, yıllık standart fiyat)"
+  },
+  "zam.sonra.enerji_tl_kutuk_kg": {
+    "deger": 0.361588097849598,
+    "metin": "0,362 TL/kg",
+    "kaynak": "boşa giden enerji TL ÷ kütük kg, dönem toplamlarından"
+  },
+  "senaryo.yapisal.yillik_tasarruf_tl": {
+    "deger": 4927926.114533334,
+    "metin": "4.927.926 TL",
+    "kaynak": "senaryo.senaryo_hesapla (POST /senaryo), varsayılan taban, yatırım 500.000 TL"
+  },
+  "senaryo.yapisal.tasarruf_orani": {
+    "deger": 0.0736510225761849,
+    "metin": "%7,4",
+    "kaynak": "senaryo.senaryo_hesapla (POST /senaryo), varsayılan taban, yatırım 500.000 TL"
+  },
+  "senaryo.yapisal.geri_odeme_ay": {
+    "deger": 1.2175507222612223,
+    "metin": "1,2 ay",
+    "kaynak": "senaryo.senaryo_hesapla (POST /senaryo), varsayılan taban, yatırım 500.000 TL"
+  },
+  "senaryo.yapisal.cbam_degisim": {
+    "deger": -0.03253013682604656,
+    "metin": "-0,033 kg/kg",
+    "kaynak": "senaryo.senaryo_hesapla (POST /senaryo), varsayılan taban, yatırım 500.000 TL"
+  },
+  "senaryo.yapisal.yillik_kutuk_t": {
+    "deger": 184.8245833333333,
+    "metin": "185 t",
+    "kaynak": "senaryo.senaryo_hesapla (POST /senaryo), varsayılan taban, yatırım 500.000 TL"
+  },
+  "senaryo.kabarcik.yillik_tasarruf_tl": {
+    "deger": 406269.5238666669,
+    "metin": "406.270 TL",
+    "kaynak": "senaryo.senaryo_hesapla (POST /senaryo), varsayılan taban, yatırım 500.000 TL"
+  },
+  "senaryo.kabarcik.tasarruf_orani": {
+    "deger": 0.006071959111983024,
+    "metin": "%0,6",
+    "kaynak": "senaryo.senaryo_hesapla (POST /senaryo), varsayılan taban, yatırım 500.000 TL"
+  },
+  "senaryo.kabarcik.geri_odeme_ay": {
+    "deger": 14.76852101259048,
+    "metin": "14,8 ay",
+    "kaynak": "senaryo.senaryo_hesapla (POST /senaryo), varsayılan taban, yatırım 500.000 TL"
+  },
+  "senaryo.kabarcik.cbam_degisim": {
+    "deger": -0.0017845681745567903,
+    "metin": "-0,002 kg/kg",
+    "kaynak": "senaryo.senaryo_hesapla (POST /senaryo), varsayılan taban, yatırım 500.000 TL"
+  },
+  "senaryo.kabarcik.yillik_kutuk_t": {
+    "deger": 9.931666666666665,
+    "metin": "10 t",
+    "kaynak": "senaryo.senaryo_hesapla (POST /senaryo), varsayılan taban, yatırım 500.000 TL"
+  },
+  "senaryo.taban": {
+    "deger": "2026-04-08 – 2026-06-30",
+    "metin": "8 Nisan 2026 – 30 Haziran 2026, 120 vardiya",
+    "kaynak": "senaryo.senaryo_hesapla: taban (son 120 vardiya)"
+  },
+  "senaryo.yillik_degisken_kayip_tl": {
+    "deger": 66909133.67069504,
+    "metin": "66.909.134 TL",
+    "kaynak": "senaryo.senaryo_hesapla: taban"
+  },
+  "test_sayisi": {
+    "deger": 219,
+    "metin": "219",
+    "kaynak": "python -m pytest --collect-only -q"
+  }
+}

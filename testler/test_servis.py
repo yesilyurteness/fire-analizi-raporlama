@@ -6,6 +6,7 @@ testler veritabanına dokunmaz, gerçek PDF üretmez.
 
 import base64
 
+import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
@@ -15,23 +16,33 @@ SAHTE_PDF = b"%PDF-1.7 sahte rapor"
 SAHTE_DURUM = {"seviye": "iyi", "simge": "✓", "metin": "Toplam fire normal."}
 SAHTE_EPOSTA = {"konu": "Vardiya Fire Raporu – 1 Ocak 2026 Gündüz (Ekip A)", "metin": "Merhaba,",
                 "html": "<p>Merhaba,</p>"}
+VARDIYALAR = ["20260101-gunduz", "20260101-gece", "20260311-gunduz"]
 
 
 @pytest.fixture
 def yazilan_kayitlar(monkeypatch, tmp_path):
-    """Veritabanı fonksiyonlarını sahteleriyle değiştirir; tabloya yazılanları liste olarak verir."""
+    """Veritabanı fonksiyonlarını sahteleriyle değiştirir; tabloya yazılanları liste olarak verir.
+
+    Sahte siradaki_vardiyayi_bul gerçeği gibi davranır: "basarili" kaydı olmayan ilk vardiya.
+    """
     kayitlar = []
+
+    def siradaki(motor):
+        raporlanan = {kod for kod, durum, _ in kayitlar if durum == "basarili"}
+        return next((kod for kod in VARDIYALAR if kod not in raporlanan), None)
+
     monkeypatch.setattr(servis, "motor_olustur", lambda: None)
-    monkeypatch.setattr(servis, "siradaki_vardiyayi_bul", lambda motor: "20260101-gunduz")
+    monkeypatch.setattr(servis, "siradaki_vardiyayi_bul", siradaki)
     monkeypatch.setattr(servis, "rapor_kaydini_yaz",
                         lambda motor, kod, durum, yol: kayitlar.append((kod, durum, yol)))
     monkeypatch.setattr(servis, "uretim_verilerini_oku", lambda motor: (None, None))
-    monkeypatch.setattr(servis, "vardiyalari_oku", lambda motor: None)
+    monkeypatch.setattr(servis, "vardiyalari_oku", lambda motor: pd.DataFrame({"vardiya_kodu": VARDIYALAR}))
     monkeypatch.setattr(servis, "kusur_sebeplerini_oku", lambda motor: None)
     monkeypatch.setattr(servis, "rota_asamalari_oku", lambda motor: None)
     monkeypatch.setattr(servis, "parametreleri_oku", lambda motor: None)
     monkeypatch.setattr(servis, "rapor_verisi_hazirla", lambda kod, *tablolar: {"durum": SAHTE_DURUM})
     monkeypatch.setattr(servis, "eposta_olustur", lambda veri: SAHTE_EPOSTA)
+    monkeypatch.setattr(servis, "pdf_olustur", sahte_pdf_olustur)
     # PDF'ler gerçek proje klasörüne değil, testin geçici klasörüne yazılır.
     monkeypatch.setattr(servis, "PROJE_KLASORU", tmp_path)
     monkeypatch.setattr(servis, "CIKTI_KLASORU", tmp_path / "raporlar" / "cikti")
@@ -44,20 +55,27 @@ def sahte_pdf_olustur(veri, cikti_yolu):
     return cikti_yolu
 
 
+def hatali_pdf_olustur(veri, cikti_yolu):
+    raise RuntimeError("WeasyPrint çalışmadı")
+
+
+def rapor_istegi(govde=None):
+    istemci = TestClient(servis.uygulama)
+    return istemci.post("/vardiya-raporu") if govde is None else istemci.post("/vardiya-raporu", json=govde)
+
+
 def test_vardiya_kalmadiysa_mesaj_doner_ve_kayit_yazilmaz(yazilan_kayitlar, monkeypatch):
     monkeypatch.setattr(servis, "siradaki_vardiyayi_bul", lambda motor: None)
 
-    cevap = TestClient(servis.uygulama).post("/vardiya-raporu")
+    cevap = rapor_istegi()
 
     assert cevap.status_code == 200
     assert cevap.json() == {"vardiya_kodu": None, "mesaj": "Raporlanacak vardiya kalmadı."}
     assert yazilan_kayitlar == []
 
 
-def test_basarili_rapor_kaydedilir_ve_pdf_cevapta_doner(yazilan_kayitlar, monkeypatch):
-    monkeypatch.setattr(servis, "pdf_olustur", sahte_pdf_olustur)
-
-    cevap = TestClient(servis.uygulama).post("/vardiya-raporu")
+def test_govdesiz_rapor_kaydedilir_ve_pdf_cevapta_doner(yazilan_kayitlar):
+    cevap = rapor_istegi()
 
     assert cevap.status_code == 200
     govde = cevap.json()
@@ -73,12 +91,9 @@ def test_basarili_rapor_kaydedilir_ve_pdf_cevapta_doner(yazilan_kayitlar, monkey
 
 
 def test_rapor_hata_verirse_hata_kaydedilir_ve_500_doner(yazilan_kayitlar, monkeypatch):
-    def hatali_pdf_olustur(veri, cikti_yolu):
-        raise RuntimeError("WeasyPrint çalışmadı")
-
     monkeypatch.setattr(servis, "pdf_olustur", hatali_pdf_olustur)
 
-    cevap = TestClient(servis.uygulama).post("/vardiya-raporu")
+    cevap = rapor_istegi()
 
     assert cevap.status_code == 500
     assert cevap.json() == {
@@ -164,3 +179,122 @@ def test_senaryo_bos_taban_422(senaryo_verisi):
                             "baslangic": "2026-05-01"})
     assert cevap.status_code == 422
     assert cevap.json() == {"detail": "Taban dönemde vardiya yok."}
+
+
+# --- Gövdeli istek: belirli bir vardiyanın raporu, kayıt tutulmaz ---------------------------
+
+def test_govdeli_rapor_uretilir_kayit_yazilmaz(yazilan_kayitlar):
+    cevap = rapor_istegi({"tarih": "2026-03-11", "vardiya_tipi": "gunduz"})
+
+    assert cevap.status_code == 200
+    govde = cevap.json()
+    assert govde["vardiya_kodu"] == "20260311-gunduz"
+    assert govde["pdf_dosya_adi"] == "20260311-gunduz.pdf"
+    assert base64.b64decode(govde["pdf_base64"]) == SAHTE_PDF
+    assert govde["eposta"] == SAHTE_EPOSTA
+    assert yazilan_kayitlar == []
+
+
+def test_govdeli_istek_siradaki_vardiyayi_degistirmez(yazilan_kayitlar):
+    once = servis.siradaki_vardiyayi_bul(None)
+    # Sıradaki vardiyanın kendisi bile gövdeyle istense raporlanmış sayılmaz.
+    rapor_istegi({"tarih": "2026-01-01", "vardiya_tipi": "gunduz"})
+    rapor_istegi({"tarih": "2026-03-11", "vardiya_tipi": "gunduz"})
+
+    assert servis.siradaki_vardiyayi_bul(None) == once == "20260101-gunduz"
+    # Otomatik akış kaldığı yerden devam eder.
+    assert rapor_istegi().json()["vardiya_kodu"] == "20260101-gunduz"
+    assert rapor_istegi().json()["vardiya_kodu"] == "20260101-gece"
+
+
+def test_govdeli_istek_hata_verirse_500_ve_kayit_yazilmaz(yazilan_kayitlar, monkeypatch):
+    monkeypatch.setattr(servis, "pdf_olustur", hatali_pdf_olustur)
+
+    cevap = rapor_istegi({"tarih": "2026-03-11", "vardiya_tipi": "gunduz"})
+
+    assert cevap.status_code == 500
+    assert cevap.json()["vardiya_kodu"] == "20260311-gunduz"
+    assert yazilan_kayitlar == []
+
+
+def test_olmayan_vardiya_404(yazilan_kayitlar):
+    cevap = rapor_istegi({"tarih": "2026-03-14", "vardiya_tipi": "gunduz"})   # cumartesi
+
+    assert cevap.status_code == 404
+    assert cevap.json() == {"detail": "Vardiya bulunamadı: 20260314-gunduz"}
+    assert yazilan_kayitlar == []
+
+
+@pytest.mark.parametrize("govde", [
+    {"tarih": "11.03.2026", "vardiya_tipi": "gunduz"},          # tarih biçimi
+    {"tarih": "2026-02-30", "vardiya_tipi": "gunduz"},          # olmayan gün
+    {"tarih": "2026-03-11", "vardiya_tipi": "sabah"},           # bilinmeyen vardiya tipi
+    {"tarih": "2026-03-11", "vardiya": "gunduz"},               # yanlış alan adı
+    {"tarih": "2026-03-11"},                                    # eksik alan
+    {"tarih": "2026-03-11", "vardiya_tipi": "gunduz", "kayit": True},   # fazla alan
+])
+def test_gecersiz_govde_422(yazilan_kayitlar, govde):
+    assert rapor_istegi(govde).status_code == 422
+    assert yazilan_kayitlar == []
+
+
+# --- Cevap modelleri ---------------------------------------------------------------------------
+
+def test_rapor_cevabi_modele_uyar(yazilan_kayitlar):
+    govde = rapor_istegi().json()
+
+    servis.VardiyaRaporu.model_validate(govde)
+    assert set(govde) == set(servis.VardiyaRaporu.model_fields)
+
+
+def test_docs_semalari_cevabin_gercek_yapisini_gosterir():
+    sema = servis.uygulama.openapi()
+    rapor = sema["paths"]["/vardiya-raporu"]["post"]
+    cevap_semasi = rapor["responses"]["200"]["content"]["application/json"]["schema"]
+    assert {r["$ref"].rsplit("/", 1)[1] for r in cevap_semasi["anyOf"]} == {"VardiyaRaporu", "VardiyaKalmadi"}
+    assert set(rapor["responses"]) >= {"200", "404", "422", "500"}
+    alanlar = sema["components"]["schemas"]["VardiyaRaporu"]["properties"]
+    assert alanlar["eposta"] == {"$ref": "#/components/schemas/Eposta"}
+    assert set(sema["components"]["schemas"]["Eposta"]["properties"]) == {"konu", "metin", "html"}
+
+    senaryo = sema["paths"]["/senaryo"]["post"]["responses"]["200"]["content"]["application/json"]
+    assert senaryo["schema"] == {"$ref": "#/components/schemas/SenaryoCevabi"}
+
+
+def test_docs_aciklamalari_kullaniciya_yonelik():
+    sema = servis.uygulama.openapi()
+    for yol in ("/vardiya-raporu", "/senaryo"):
+        aciklama = sema["paths"][yol]["post"]["description"]
+        assert "def" not in aciklama and "async" not in aciklama
+    assert "kayıt tutulmaz" in sema["paths"]["/vardiya-raporu"]["post"]["description"]
+
+
+def _anahtarlar(deger, yol=""):
+    """İç içe sözlük ve listelerin bütün anahtar yolları (liste elemanları "[]" ile)."""
+    if isinstance(deger, dict):
+        return {y for k, v in deger.items() for y in {f"{yol}.{k}"} | _anahtarlar(v, f"{yol}.{k}")}
+    if isinstance(deger, list):
+        return {y for v in deger for y in _anahtarlar(v, f"{yol}[]")}
+    return set()
+
+
+def test_senaryo_cevap_modeli_hicbir_alani_dusurmez(senaryo_verisi):
+    """FastAPI modelde olmayan alanı atar: model, senaryo_hesapla'nın bütün alanlarını içermeli."""
+    from testler.test_kutle_akisi import ORNEK_ROTALAR, ornek
+    from testler.test_senaryo import PARAMETRELER, SEBEPLER, VARDIYA
+
+    degisiklikler = [{"tur": "yapisal", "azalma_orani": 0.1},
+                     {"tur": "asama", "ad": "Toz boya", "azalma_orani": 0.2}]
+    dogrudan = servis.senaryo_hesapla(degisiklikler, VARDIYA, *ornek(), SEBEPLER, ORNEK_ROTALAR,
+                                      PARAMETRELER, yatirim_tl=500000)
+    cevap = senaryo_istegi({"degisiklikler": degisiklikler, "yatirim_tl": 500000})
+
+    assert cevap.status_code == 200
+    assert _anahtarlar(cevap.json()) == _anahtarlar(dogrudan)
+
+
+def test_senaryo_yatirimsiz_cevap(senaryo_verisi):
+    cevap = senaryo_istegi({"degisiklikler": [{"tur": "yapisal", "azalma_orani": 0.1}]})
+
+    assert cevap.status_code == 200
+    assert cevap.json()["yatirim"] is None

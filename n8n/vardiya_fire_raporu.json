@@ -79,7 +79,8 @@
         "text": "={{ $('HTTP Request').item.json.eposta.metin }}",
         "html": "={{ $('HTTP Request').item.json.eposta.html }}",
         "options": {
-          "fileAttachments": "data"
+          "fileAttachments": "data",
+          "appendAttribution": false
         }
       },
       "type": "n8n-nodes-base.emailSend",
