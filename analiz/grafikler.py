@@ -6,7 +6,6 @@ paletini (analiz/renkler.py) kullanır; böylece Windows'ta ve Docker'da aynı g
 
 import base64
 import io
-import textwrap
 from pathlib import Path
 
 import matplotlib
@@ -18,7 +17,7 @@ import pandas as pd
 from matplotlib import font_manager
 from matplotlib.ticker import FuncFormatter
 
-from analiz.bicim import VARDIYA_ADLARI, sayi, yuzde
+from analiz.bicim import VARDIYA_ADLARI, yuzde
 from analiz.renkler import RENKLER
 
 YAZI_TIPI_KLASORU = Path(__file__).resolve().parent / "sablonlar" / "yazi_tipleri"
@@ -60,7 +59,7 @@ def sinir_disi_noktalari(tablo: pd.DataFrame) -> tuple[list[int], list[int]]:
 def kontrol_grafigi_ciz(
     kontrol_tablosu: pd.DataFrame,
     genislik: float = 7.2,
-    yukseklik: float = 2.6,
+    yukseklik: float = 2.3,
     basamak: int = 1,
     etiket_araligi: int = 5,
     yazi_boyutu: float = 8,
@@ -119,47 +118,3 @@ def kontrol_grafigi_ciz(
     _eksenleri_sadelestir(eksen, yazi_boyutu)
     return _png_base64(sekil)
 
-
-def pareto_grafigi_ciz(pareto: pd.DataFrame) -> str:
-    """Aşama bazında Pareto: üst panelde kümülatif pay, alt panelde her aşamanın payı.
-
-    İki panel x eksenini paylaşır ama her birinin kendi y ekseni vardır; aynı
-    grafikte iki farklı y ekseni kullanılmaz. Alarm notu etiketin altına yazılır,
-    çubuk rengi değişmez.
-    """
-    x = list(range(len(pareto)))
-    etiketler = [
-        # 9 karakterde alt satıra geçilir; komşu etiketler birbirine değmez.
-        textwrap.fill(asama, 9) + (f"\n{textwrap.fill(notu, 12)}" if notu else "")
-        for asama, notu in zip(pareto["asama"], pareto["alarm_notu"])
-    ]
-
-    sekil, (ust, alt) = plt.subplots(
-        2, 1, figsize=(7.2, 3.0), sharex=True, gridspec_kw={"height_ratios": [1, 2]}
-    )
-
-    # Üst panel: kümülatif pay.
-    ust.plot(x, pareto["kumulatif_pay"] * 100, color=RENKLER["vurgu"], linewidth=1.8,
-             marker="o", markersize=4)
-    ust.set_ylim(0, 108)
-    ust.set_yticks([0, 50, 100])
-    ust.yaxis.set_major_formatter(FuncFormatter(lambda v, _: yuzde(v / 100, 0)))
-    ust.set_ylabel("Kümülatif", fontsize=7.5, color=RENKLER["metin"])
-    _eksenleri_sadelestir(ust, 7.5)
-
-    # Alt panel: her aşamanın toplam kusurlu fire içindeki payı; kg değeri çubuğun üstünde.
-    cubuklar = alt.bar(x, pareto["pay"] * 100, color=RENKLER["ana_veri"], width=0.62)
-    en_buyuk = (pareto["pay"] * 100).max()
-    for cubuk, kg in zip(cubuklar, pareto["kusurlu_kg"]):
-        alt.text(cubuk.get_x() + cubuk.get_width() / 2, cubuk.get_height() + en_buyuk * 0.03,
-                 f"{sayi(kg, 1)} kg", ha="center", va="bottom", fontsize=7,
-                 color=RENKLER["metin"])
-    alt.set_ylim(0, en_buyuk * 1.2)
-    alt.yaxis.set_major_formatter(FuncFormatter(lambda v, _: yuzde(v / 100, 0)))
-    alt.set_ylabel("Pay", fontsize=7.5, color=RENKLER["metin"])
-    alt.set_xticks(x, etiketler)
-    _eksenleri_sadelestir(alt, 7.5)
-    alt.tick_params(axis="x", labelsize=7, length=0)
-
-    sekil.align_ylabels([ust, alt])
-    return _png_base64(sekil)

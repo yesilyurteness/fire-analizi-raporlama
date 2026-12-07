@@ -16,7 +16,7 @@ from fastapi.responses import JSONResponse
 from analiz.rapor import CIKTI_KLASORU, PROJE_KLASORU, pdf_olustur
 from analiz.rapor_verisi import rapor_verisi_hazirla
 from analiz.veri_okuma import (
-    kusur_sebeplerini_oku, motor_olustur, rapor_kaydini_yaz, rota_asamalari_oku,
+    kusur_sebeplerini_oku, motor_olustur, parametreleri_oku, rapor_kaydini_yaz, rota_asamalari_oku,
     siradaki_vardiyayi_bul, uretim_verilerini_oku, vardiyalari_oku,
 )
 
@@ -46,7 +46,7 @@ def vardiya_raporu():
         pres_calismalari, fire_kayitlari = uretim_verilerini_oku(motor)
         veri = rapor_verisi_hazirla(
             vardiya_kodu, vardiyalari_oku(motor), pres_calismalari, fire_kayitlari,
-            kusur_sebeplerini_oku(motor), rota_asamalari_oku(motor),
+            kusur_sebeplerini_oku(motor), rota_asamalari_oku(motor), parametreleri_oku(motor),
         )
         pdf_yolu = pdf_olustur(veri, CIKTI_KLASORU / f"{vardiya_kodu}.pdf")
     except Exception as hata:

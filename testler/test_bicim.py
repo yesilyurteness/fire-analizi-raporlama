@@ -22,6 +22,9 @@ def test_tl_ve_binlik():
     assert tl(None) == "–"
     assert isaretli_tl(37.19) == "+37 TL"
     assert isaretli_tl(-1250) == "−1.250 TL"
+    # Sıfıra yuvarlanan sapma işaretsiz ("+0 TL" değil).
+    assert isaretli_tl(0.0) == "0 TL"
+    assert isaretli_tl(-0.3) == "0 TL"
 
 
 def test_isaretli_yuzde():

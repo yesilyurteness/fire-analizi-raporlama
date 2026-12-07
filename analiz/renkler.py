@@ -6,11 +6,11 @@ yerden yönetilir. Her renkli öğenin yanında bir simge veya yazılı açıkla
 
 RENKLER = {
     "metin": "#1F2937",
-    "ana_veri": "#334155",      # kontrol grafiği çizgisi, Pareto çubukları
+    "ana_veri": "#334155",      # kontrol grafiği çizgisi
     "yardimci": "#9CA3AF",      # merkez çizgi, eksenler, gri oklar
     "bant": "#E5E7EB",          # kontrol bandı dolgusu
     "cerceve": "#D1D5DB",       # bölüm çerçeveleri: bant renginin bir ton koyusu
-    "vurgu": "#0E7490",         # bu vardiyanın halkası, Pareto kümülatif çizgisi
+    "vurgu": "#0E7490",         # bu vardiyanın halkası
     "iyi": "#15803D",
     "dikkat": "#B45309",        # kehribar (sarı beyaz zeminde okunmuyor)
     "kritik": "#B91C1C",        # yalnızca "kontrol dışı" anlamında

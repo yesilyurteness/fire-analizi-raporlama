@@ -4,7 +4,7 @@ Bu dosya, bu repoda çalışırken Claude Code'un uyması gereken bağlamı ve k
 
 ## Proje
 
-Alüminyum ekstrüzyon tesisi için otomatik fire analizi ve vardiya raporlama sistemi. Her vardiya sonunda üretim ve fire kayıtları veritabanından okunur, randıman ve fire analizi yapılır, Laney p′ kontrol grafiğiyle normal dışı vardiyalar işaretlenir, tek sayfalık PDF rapor üretilip yöneticiye e-postayla gönderilir. Veri seti sentetiktir ve bir ERP/MES sistemini simüle eder.
+Alüminyum ekstrüzyon tesisi için otomatik fire analizi ve vardiya raporlama sistemi. Her vardiya sonunda üretim ve fire kayıtları veritabanından okunur, randıman ve fire analizi yapılır, Laney p′ kontrol grafiğiyle normal dışı vardiyalar işaretlenir, en fazla 3 sayfalık PDF rapor üretilip yöneticiye e-postayla gönderilir. Veri seti sentetiktir ve bir ERP/MES sistemini simüle eder.
 
 Ayrıntılı teknoloji kararları: https://claude.ai/artifact/Jkm3DnkwtCHgd3DKYx7smo
 
@@ -46,7 +46,7 @@ v1 bu sırayla tamamlandı. v2 ve sonrası: `YOL_HARITASI.md`.
 
 ## Durum ve alınan kararlar
 
-**v1 tamamlandı** (`v1.0` etiketi). **v2 başladı** (kapsam: `YOL_HARITASI.md`). Rota adımı tamamlandı: migration 003–005, veri rotalı olarak yeniden üretildi, v1 iddiaları yeni veride yeniden doğrulandı.
+**v1 tamamlandı** (`v1.0` etiketi). **v2 başladı** (kapsam: `YOL_HARITASI.md`). Rota adımı tamamlandı: migration 003–005, veri rotalı olarak yeniden üretildi, v1 iddiaları yeni veride yeniden doğrulandı. Enerji/CO2 (7), maliyet (8) ve rapor entegrasyonu (9) tamamlandı; sıradaki 10. adım (senaryo/ROI).
 
 v2 kararları:
 
@@ -68,6 +68,12 @@ v2 kararları:
 - **İki karbon göstergesi, brüt yöntem:** "Ürün karbon ayak izi (beşikten kapıya)" = (kütük × 14,8 + tesis elektriği × 0,478 + doğalgaz × 0,202) ÷ sağlam ürün. "CBAM gömülü emisyon tahmini" = (kütük × 1,700 + doğalgaz × 0,202) ÷ sağlam ürün; elektrik yok (metallerde dolaylı emisyon CBAM dışı), 14,8 izabe elektriğini içerdiği için CBAM'de kullanılmaz. Brüt: tüketilen kütüğün tamamı öncül, payda satılabilir ürün, hurda için düşüş yok (Komisyon, Guidance No. 3, Ağustos 2026, s. 34 ve 107). 1,700: Türkiye, KN 7601, (AB) 2025/2621 Ek I, (AB) 2026/1740 ile düzeltilmiş; işaretleme payı uygulanmadı (006). "Tahmini": doğrulanmış beyan değil.
 - **Bulgu (gerçek veri, 7c):** yapısal fire, tesis içinde boşa giden CO2'nin %69'u; kontrol grafikleri yalnızca kusurlu fireyi (%31) izler. Tedarik zincirindeki metal kaybı (321 t) en büyük tek kalem, ama `ergitme_kaybi_orani` varsayımına (0,02) dayanıyor; oran yarıya inerse kalem de yarıya iner. Raporda ve README'de bu duyarlılık belirtilecek.
 - **Bulgu (gerçek veri, 8b):** dönem değişken kaybı 30,9 milyon TL; %87,9'u net malzeme, yani `kutuk_fiyati` (155) ve `hurda_degeri` (130) varsayımlarına dayanıyor. Hurda değeri kütüğün %80'i (124 TL/kg, fark 31) olsaydı değişken kayıp %21,1 artardı (37,4 milyon TL); fark her 1 TL/kg değiştiğinde dönem kaybı ≈ 1,08 milyon TL değişir. Raporda ve README'de metal kaybı duyarlılığıyla birlikte belirtilecek. Kalemlere göre: yapısal fire %73,1, toz boya %12,5, pres %3,3, eloksal %3,1, diğerleri %2,1 ve altı. Kapasite kaybı 14,9 milyon TL (değişkenin 0,48 katı), %78'i yapısal fireden.
+- **Rapor düzeni, okuma derinliği (9. adım):** en fazla 3 sayfa. 1. sayfa yönetici özeti: durum bandı, "Üretim ve fire" ve "Kaybın bedeli" kutu sıraları, alarm tablosu (fazla firenin bedeli kolonuyla), "Kaybın bedeli – özet" (yapısal fire + en büyük 4 kusur kalemi + "Diğer (n kalem)"; artan tek kalemse kendisi). 2. sayfadan itibaren ayrıntı (`break-before: page`): toplam kontrol grafiği, en fazla 2 sebep grafiği (fazlası yalnızca alarm tablosunda, "+N sebep yalnızca tabloda" notuyla), "Kaybın bedeli – ayrıntı", enerji sapması tablosu, "Yöntem ve varsayımlar" (son sayfa). Ürün karbon ayak izi ayrıntıda, CBAM kutusu 1. sayfada.
+- **kg Pareto grafiği yerine TL Pareto tablosu:** "Kaybın bedeli – ayrıntı" bütün kalemleri (yapısal dahil) değişken kayba göre azalan sıralar; kolonlar kg, elektrik/doğalgaz kWh, CO2, TL, pay, kümülatif pay, TL/kg. v1'in Pareto yorumu TL'ye taşındı: kusurlu firenin değişken kaybında ilk 3 aşamanın payı (kusur kalemi 3'ten fazlaysa; azsa hep %100 olur, yazılmaz).
+- **Kutularda karşılaştırma hacimden bağımsız:** değişken kayıp, boşa giden enerji ve CO2'de büyük sayı toplamdır, ok ise kütük kg başına değeri önceki 30 vardiyanınkiyle karşılaştırır (kutuda "ok: kütük kg başına" etiketi). Kapasite kaybı ve CBAM doğrudan karşılaştırılır; CBAM ortalaması sağlam ürünle ağırlıklı. Kutular `min-width: 0` ve satır kaydırmayla eşit genişlikte (yoksa uzun alt metin sayfa kenarından taşar).
+- **Enerji sapması, esnek bütçe:** fiyat sapması = (fiyat − standart fiyat) × kWh; miktar sapması = (kWh − standart kWh) × standart fiyat; standart kWh = önceki 30 vardiyada kütük kg başına kWh × bu vardiyanın kütüğü (hacim farkı sapmaya girmez). Standart fiyat "yıllık standart fiyat (1 Ocak)": 1 Ocak'ta geçerli parametre. "Sapmanın büyük kısmı …" cümlesi yalnızca büyük bileşen |fiyat| + |miktar|'ın 2/3'ünden fazlaysa yazılır.
+- **Fazla firenin bedeli:** alarm tablosunda fazla kg × aşamanın değişken kayıp TL/kg'ı; kapasite kaybı dahil değil. Bu vardiyada aşamanın kusur kaydı yoksa boş.
+- **Yöntem ve varsayımlar bölümü:** hurda değeri duyarlılığı (net malzeme payı, fark 1 TL/kg değişince kayıp, hurda kütüğün %80'i olsaydı değişim), kapasite kaybının "teorik üst sınır" açıklaması, metal kaybının `ergitme_kaybi_orani` duyarlılığı, karşılaştırma kuralı ve kaynaklar; değerler vardiyanın parametrelerinden.
 - **Healthcheck `-h localhost`:** ilk kurulumda 01/02'yi çalıştıran geçici sunucu yalnızca Unix soketini dinler; `-h` olmadan o sırada "healthy" denir ve TCP ile bağlanan `migrasyon` reddedilir.
 
 v1 kararları ve gerekçeleri:
@@ -76,7 +82,7 @@ v1 kararları ve gerekçeleri:
 - **Yalnızca geçmiş veri:** kontrol sınırları yalnızca raporlanan vardiya ve öncesiyle hesaplanır (rapor anında gelecek bilinmez); 20 vardiyadan kısa geçmişte alarm verilmez.
 - **Sebep bazında Laney p′:** Mart kabarcık artışı toplam oranda görünmüyor, sebep düzeyinde görünüyor.
 - **Grafikler matplotlib:** Plotly değil, çünkü PDF'te etkileşim yok ve Kaleido Chrome istiyor. Zincir: matplotlib → Jinja2 → WeasyPrint.
-- **Rapor düzeni:** en fazla 2 sayfa; bölümler çerçeveli ve sayfa arasında bölünmez; Pareto aşama bazında (sebep düzeyinde dağılım çok düz). Renkler `analiz/renkler.py`'de (IBCS yaklaşımı: renk yalnızca anlam taşıdığı yerde). Özet kutularında ok renkleri "iyi yön" mantığıyla. Font Inter, repoya gömülü (Windows ve Docker'da aynı görünüm).
+- **Rapor düzeni:** v1'de en fazla 2 sayfa (v2'de 3, bkz. v2 kararları); bölümler çerçeveli ve sayfa arasında bölünmez; Pareto aşama bazında (sebep düzeyinde dağılım çok düz; v2'de kg grafiği yerine TL tablosu). Renkler `analiz/renkler.py`'de (IBCS yaklaşımı: renk yalnızca anlam taşıdığı yerde). Özet kutularında ok renkleri "iyi yön" mantığıyla. Font Inter, repoya gömülü (Windows ve Docker'da aynı görünüm).
 - **Yorumlar kurallarla üretilir** (`analiz/yorumlar.py`, LLM yok): yalnızca "ne oldu"yu söyler, neden tahmini yapmaz; her kural test edilir.
 - **Fazla fire merkez çizgiye göre:** kusurlu kg − merkez çizgi × pres çıkışı (üst sınıra göre hesap fazlayı küçük gösterir).
 - **Geçmiş azken sınırsız grafik:** 20 vardiya eşiği değişmez, ama toplam grafik yine çizilir: yalnızca oran çizgisi ve "bu vardiya" halkası (bant, merkez, alarm noktası yok); başlık "Kusur fire oranı (eldeki N vardiya)", yorum sınırların ne zaman hesaplanacağını söyler. Sebep grafikleri bu durumda yok.

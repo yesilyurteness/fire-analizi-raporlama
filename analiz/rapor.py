@@ -1,4 +1,7 @@
-"""Vardiya raporu (en fazla 2 sayfa): HTML (Jinja2) ve PDF (WeasyPrint).
+"""Vardiya raporu (en fazla 3 sayfa): HTML (Jinja2) ve PDF (WeasyPrint).
+
+Okuma derinliği: 1. sayfa yönetici özeti (durum, kutular, alarmlar, kaybın bedeli özeti);
+2. sayfa ve sonrası ayrıntı (kontrol grafikleri, TL Pareto tablosu, enerji sapması, yöntem).
 
 Akış: rapor_verisi (hesaplar) → grafikler (PNG) → HTML şablonu → PDF.
 
@@ -13,7 +16,7 @@ from jinja2 import Environment, FileSystemLoader
 from weasyprint import HTML, Document
 
 from analiz import bicim
-from analiz.grafikler import kontrol_grafigi_ciz, pareto_grafigi_ciz
+from analiz.grafikler import kontrol_grafigi_ciz
 from analiz.rapor_verisi import (
     GRAFIK_VARDIYA_SAYISI, KARSILASTIRMA_VARDIYA_SAYISI, SON_VARDIYA_SAYISI, rapor_verisi_hazirla,
 )
@@ -29,6 +32,8 @@ def html_olustur(veri: dict) -> str:
     ortam = Environment(loader=FileSystemLoader(SABLON_KLASORU), autoescape=True)
     ortam.filters.update({
         "yuzde": bicim.yuzde, "degisim": bicim.degisim, "puan": bicim.puan, "kg": bicim.kg, "isaretli_kg": bicim.isaretli_kg,
+        "tl": bicim.tl, "isaretli_tl": bicim.isaretli_tl, "isaretli_yuzde": bicim.isaretli_yuzde,
+        "binlik": bicim.binlik, "sayi": bicim.sayi,
     })
     sablon = ortam.get_template("vardiya_raporu.html")
 
@@ -37,9 +42,8 @@ def html_olustur(veri: dict) -> str:
         "toplam": kontrol_grafigi_ciz(veri["kontrol_tablosu"], basamak=2,
                                       sinirlar=veri["yeterli_gecmis"]),
         # Sebep grafikleri de tam genişlikte, alt alta; yalnızca biraz daha alçak.
-        "sebepler": [kontrol_grafigi_ciz(a["grafik_tablosu"], yukseklik=1.8, basamak=2)
+        "sebepler": [kontrol_grafigi_ciz(a["grafik_tablosu"], yukseklik=1.6, basamak=2)
                      for a in veri["sebep_grafikleri"]],
-        "pareto": pareto_grafigi_ciz(veri["pareto"]) if len(veri["pareto"]) else None,
     }
     return sablon.render(
         **veri,
@@ -67,8 +71,8 @@ def pdf_olustur(veri: dict, cikti_yolu: Path) -> Path:
 
 if __name__ == "__main__":
     from analiz.veri_okuma import (
-        kusur_sebeplerini_oku, motor_olustur, rota_asamalari_oku, uretim_verilerini_oku,
-        vardiyalari_oku,
+        kusur_sebeplerini_oku, motor_olustur, parametreleri_oku, rota_asamalari_oku,
+        uretim_verilerini_oku, vardiyalari_oku,
     )
 
     vardiya_kodu = sys.argv[1]
@@ -76,7 +80,7 @@ if __name__ == "__main__":
     pres_calismalari, fire_kayitlari = uretim_verilerini_oku(motor)
     veri = rapor_verisi_hazirla(
         vardiya_kodu, vardiyalari_oku(motor), pres_calismalari, fire_kayitlari,
-        kusur_sebeplerini_oku(motor), rota_asamalari_oku(motor),
+        kusur_sebeplerini_oku(motor), rota_asamalari_oku(motor), parametreleri_oku(motor),
     )
     yol = pdf_olustur(veri, CIKTI_KLASORU / f"{vardiya_kodu}.pdf")
     print(f"Rapor oluşturuldu: {yol}")

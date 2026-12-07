@@ -38,6 +38,21 @@
   .kutu .deger { font-size: 13pt; font-weight: 600; font-variant-numeric: tabular-nums; }
   .kutu .ek { color: {{ renk.ana_veri }}; font-size: 7.5pt; white-space: nowrap; font-variant-numeric: tabular-nums; }
   .kutu .ok { font-weight: 600; }
+  /* Kutunun etiketi altındaki kısa satır: okun neyi karşılaştırdığı ya da göstergenin niteliği. */
+  .kutu .alt-etiket { color: {{ renk.yardimci }}; font-size: 6.5pt; }
+  .kutu .ek-soluk { color: {{ renk.yardimci }}; font-size: 7pt; font-variant-numeric: tabular-nums; }
+  /* Kutular eşit genişlikte kalır (min-width: 0); uzun satır sayfadan taşmak yerine alta geçer. */
+  .kutular .kutu { min-width: 0; }
+  .kutular .kutu .ek { white-space: normal; }
+  .satir-baslik { color: {{ renk.ana_veri }}; font-size: 7.5pt; font-weight: 600; margin: 4pt 0 2pt 0; }
+  .kutu-notu { color: {{ renk.ana_veri }}; font-size: 6.5pt; margin-top: 2pt; }
+
+  /* Okuma derinliği: ayrıntı (grafikler, tablolar, yöntem) her zaman yeni sayfada başlar. */
+  .ayrinti-basi { break-before: page; }
+  tr.toplam td { font-weight: 600; border-top: 1px solid {{ renk.yardimci }}; }
+  .yontem { font-size: 7pt; color: {{ renk.ana_veri }}; line-height: 1.35; }
+  .yontem p { margin: 0 0 2pt 0; }
+  .yontem b { color: {{ renk.metin }}; font-weight: 600; }
 
   /* Bölümler: başlık, grafik/tablo, açıklama ve yorum aynı çerçevede ve aynı sayfada kalır.
      Stil özet kutularıyla aynı: ince açık gri kenarlık, hafif yuvarlak köşe; gölge yok. */
@@ -49,6 +64,7 @@
   td { border-bottom: 1px solid {{ renk.bant }}; padding: 2pt 4pt; }
   th.sayi { text-align: right; }
   .alarm { color: {{ renk.kritik }}; font-weight: 600; }
+  .bolunmez { white-space: nowrap; }
   .dusuk { font-weight: 600; }
   .bilgi { color: {{ renk.ana_veri }}; margin: 2pt 0; }
   .aciklama { color: {{ renk.ana_veri }}; font-size: 7pt; margin-top: 1pt; }
@@ -67,6 +83,7 @@
   Veri kaynağı: ERP veritabanı (PostgreSQL; sentetik veri seti). ·
   Yöntem: Laney p′ kontrol grafiği, 3σ; sınırlar yalnızca bu vardiya ve önceki vardiyalarla hesaplanır.
   Oranlar toplamlardan hesaplanır; ortalamalar önceki {{ karsilastirma_vardiya_sayisi }} vardiyaya göredir.
+  TL, kWh ve CO2: vardiya tarihinde geçerli parametreler.
 </div>
 
 <header>
@@ -76,6 +93,7 @@
 
 <div class="bant bant-{{ durum.seviye }}"><span class="simge">{{ durum.simge }}</span>{{ durum.metin }}</div>
 
+<div class="satir-baslik">Üretim ve fire</div>
 <div class="kutular">
   {% for k in kutular %}
   <div class="kutu">
@@ -100,6 +118,37 @@
   </div>
 </div>
 
+<div class="satir-baslik">Kaybın bedeli</div>
+<div class="kutular bedel">
+  {% for k in bedel_kutulari %}
+  <div class="kutu">
+    <div class="etiket">{{ k.etiket }}</div>
+    <div class="alt-etiket">{{ k.alt_etiket }}</div>
+    <div class="deger">
+      {%- if k.tur == "tl" %}{{ k.deger | tl }}
+      {%- elif k.tur == "co2" %}{{ k.deger | binlik }} kg
+      {%- else %}{{ k.deger | sayi(k.basamak) }}{% endif -%}
+    </div>
+    <div class="ek">
+      {% if k.ortalama is none %}
+        önceki vardiya yok
+      {% else %}
+        {# Ortalama birimsiz (kutu dar); birimi alttaki "bu vardiya" satırında ya da büyük sayıda. #}
+        <span class="ok" style="color: {{ renk[k.ok_rengi] }}">{{ k.yon }}{% if k.yon != "≈" %} {{ k.fark | degisim }}{% endif %}</span>
+        · ort. {% if k.birim == "TL" %}{{ k.ortalama | binlik }}{% else %}{{ k.ortalama | sayi(k.olcu_basamak) }}{% endif %}
+      {% endif %}
+    </div>
+    {# Kütük kg başına karşılaştırılan kutularda bu vardiyanın oranı da yazılır. #}
+    {% if k.karsilastirma %}<div class="ek-soluk">bu vardiya {{ k.olcu | sayi(k.olcu_basamak) }} {{ k.birim }}</div>{% endif %}
+    {% if k.etiket == "Boşa giden enerji" and enerji_sapmasi %}
+    <div class="ek-soluk">fiyat sapması {{ enerji_sapmasi.fiyat_sapmasi | isaretli_tl }}<br>miktar sapması {{ enerji_sapmasi.miktar_sapmasi | isaretli_tl }}</div>
+    {% endif %}
+    {% if k.not %}<div class="ek-soluk">{{ k.not }}</div>{% endif %}
+  </div>
+  {% endfor %}
+</div>
+<div class="kutu-notu">CO2: tesis içi, tedarik zinciri hariç. TL ve CO2 parametre tablosundaki varsayımlara dayanır; kaynaklar ve duyarlılık: "Yöntem ve varsayımlar" (son sayfa).</div>
+
 <section>
 <h2>Alarm veren sebepler</h2>
 {% if not yeterli_gecmis %}
@@ -108,29 +157,53 @@
   <table>
     <tr>
       <th>Aşama</th><th>Sebep</th><th class="sayi">Oran</th><th class="sayi">Kontrol sınırları</th>
-      <th class="sayi">Fazla fire</th><th class="sayi">Son {{ son_vardiya_sayisi }} vardiyada</th><th>Durum</th>
+      <th class="sayi">Fazla fire</th><th class="sayi">Bedeli</th>
+      <th class="sayi">Son {{ son_vardiya_sayisi }} vardiyada</th><th>Durum</th>
     </tr>
+    {# Yalnızca sebep adı satır kırabilir; sayılar ve durum tek satırda kalır. #}
     {% for a in alarmlar %}
     <tr>
-      <td>{{ a.asama }}</td>
+      <td class="bolunmez">{{ a.asama }}</td>
       <td>{{ a.sebep_adi }}</td>
-      <td class="sayi">{{ a.kusur_fire_orani | yuzde(2) }}</td>
-      <td class="sayi">{{ a.alt_sinir | yuzde(2) }} – {{ a.ust_sinir | yuzde(2) }}</td>
-      <td class="sayi">{{ a.fazla_fire_kg | isaretli_kg }}</td>
-      <td class="sayi">{{ a.son_alarm_sayisi }} alarm</td>
+      <td class="sayi bolunmez">{{ a.kusur_fire_orani | yuzde(2) }}</td>
+      <td class="sayi bolunmez">{{ a.alt_sinir | yuzde(2) }} – {{ a.ust_sinir | yuzde(2) }}</td>
+      <td class="sayi bolunmez">{{ a.fazla_fire_kg | isaretli_kg }}</td>
+      <td class="sayi bolunmez">{% if a.fazla_fire_tl is none %}–{% else %}{{ a.fazla_fire_tl | isaretli_tl }}{% endif %}</td>
+      <td class="sayi bolunmez">{{ a.son_alarm_sayisi }} alarm</td>
       {# Kırmızı yalnızca üst sınır aşımında; alt sınırın altı olağan dışı düşük, sorun sayılmaz. #}
-      {% if a.yon == "ust" %}<td class="alarm">▲ Üst sınırın üstünde</td>
-      {% else %}<td class="dusuk">▼ Alt sınırın altında</td>{% endif %}
+      {% if a.yon == "ust" %}<td class="alarm bolunmez">▲ Üst sınırın üstünde</td>
+      {% else %}<td class="dusuk bolunmez">▼ Alt sınırın altında</td>{% endif %}
     </tr>
     {% endfor %}
   </table>
-  <div class="aciklama">Oran ve fazla fire, sebebin aşamasına giren kg'a göredir. Son {{ son_vardiya_sayisi }} vardiya: aşamanın çalıştığı son {{ son_vardiya_sayisi }} vardiya, bu raporun sınırlarıyla.</div>
+  <div class="aciklama">Oran ve fazla fire, sebebin aşamasına giren kg'a göredir. Bedeli: fazla firenin değişken kaybı, fazla kg × aşamanın TL/kg'ı (kapasite kaybı hariç). Son {{ son_vardiya_sayisi }} vardiya: aşamanın çalıştığı son {{ son_vardiya_sayisi }} vardiya, bu raporun sınırlarıyla.</div>
 {% else %}
   <p class="bilgi">Bu vardiyada sebep bazında alarm yok.</p>
 {% endif %}
 </section>
 
 <section>
+<h2>Kaybın bedeli – özet</h2>
+<table>
+  <tr><th>Kalem</th><th class="sayi">Fire</th><th class="sayi">Değişken kayıp</th><th class="sayi">Pay</th></tr>
+  {% for s in kalem_ozeti %}
+  <tr>
+    <td>{{ s.kalem }}{% if s.alarm %} <span class="soluk">(alarm)</span>{% endif %}</td>
+    <td class="sayi">{{ s.kg | kg }}</td>
+    <td class="sayi">{{ s.degisken_tl | tl }}</td>
+    <td class="sayi">{{ s.pay | yuzde(1) }}</td>
+  </tr>
+  {% endfor %}
+  <tr class="toplam">
+    <td>Toplam</td><td class="sayi">{{ kalem_toplami.kg | kg }}</td>
+    <td class="sayi">{{ kalem_toplami.degisken_tl | tl }}</td><td></td>
+  </tr>
+</table>
+<div class="aciklama">Değişken kayıp: net malzeme (kütük − hurda), boşa giden enerji ve malzeme. Kalem: yapısal fire ya da kusurun oluştuğu aşama. Ayrıntı (kWh, CO2, TL/kg): sonraki sayfalar.</div>
+<div class="yorum">{{ kayip_yorumu_ozet }}</div>
+</section>
+
+<section class="ayrinti-basi">
 {% if yeterli_gecmis %}
   <h2>Kusur fire oranı – Laney p′ kontrol grafiği (son {{ grafik_vardiya_sayisi }} vardiya)</h2>
   <img src="data:image/png;base64,{{ grafikler.toplam }}" alt="Kusur fire oranı kontrol grafiği">
@@ -156,14 +229,86 @@
 {% endfor %}
 
 <section>
-<h2>Fire aşamaları – Pareto</h2>
-{% if grafikler.pareto %}
-  <img src="data:image/png;base64,{{ grafikler.pareto }}" alt="Fire aşamaları Pareto grafiği">
-  <div class="aciklama">Alt panel: aşamanın bu vardiyadaki toplam kusurlu fire içindeki payı (çubuk üstünde kg) · üst panel: kümülatif pay · "(alarm: …)": aşamada kontrol dışı sebep var.</div>
-  <div class="yorum">{{ pareto_yorumu }}</div>
-{% else %}
-  <p class="bilgi">Bu vardiyada fire kaydı yok.</p>
+<h2>Kaybın bedeli – ayrıntı (Pareto: değişken kayba göre sıralı)</h2>
+<table>
+  <tr>
+    <th>Kalem</th><th class="sayi">Fire</th><th class="sayi">Elektrik kWh</th><th class="sayi">Doğalgaz kWh</th>
+    <th class="sayi">CO2 kg</th><th class="sayi">Değişken kayıp</th><th class="sayi">Pay</th><th class="sayi">Kümülatif pay</th><th class="sayi">TL/kg</th>
+  </tr>
+  {% for s in kalemler %}
+  <tr>
+    <td>{{ s.kalem }}{% if s.alarm %} <span class="soluk">(alarm)</span>{% endif %}</td>
+    <td class="sayi">{{ s.kg | kg }}</td>
+    <td class="sayi">{{ s.elektrik_kwh | binlik }}</td>
+    <td class="sayi">{{ s.dogalgaz_kwh | binlik }}</td>
+    <td class="sayi">{{ s.co2_kg | binlik }}</td>
+    <td class="sayi">{{ s.degisken_tl | tl }}</td>
+    <td class="sayi">{{ s.pay | yuzde(1) }}</td>
+    <td class="sayi">{{ s.kumulatif_pay | yuzde(1) }}</td>
+    <td class="sayi">{{ s.tl_kg | sayi(2) }}</td>
+  </tr>
+  {% endfor %}
+  <tr class="toplam">
+    <td>Toplam</td>
+    <td class="sayi">{{ kalem_toplami.kg | kg }}</td>
+    <td class="sayi">{{ kalem_toplami.elektrik_kwh | binlik }}</td>
+    <td class="sayi">{{ kalem_toplami.dogalgaz_kwh | binlik }}</td>
+    <td class="sayi">{{ kalem_toplami.co2_kg | binlik }}</td>
+    <td class="sayi">{{ kalem_toplami.degisken_tl | tl }}</td>
+    <td></td><td></td>
+    <td class="sayi">{{ (kalem_toplami.degisken_tl / kalem_toplami.kg) | sayi(2) }}</td>
+  </tr>
+</table>
+<div class="aciklama">
+  Kalemler değişken kayba (TL) göre büyükten küçüğe sıralıdır; kümülatif pay ilk kalemden o satıra kadarki payların toplamıdır. "(alarm)": aşamada kontrol dışı sebep var. ·
+  Kapasite kaybı (fırsat maliyeti, değişken kayıpla toplanmaz): {{ yontem.kapasite_kaybi_tl | tl }}; yapısal fire {{ yontem.kapasite_yapisal_tl | tl }}, kusurlu fire {{ yontem.kapasite_kusurlu_tl | tl }}. ·
+  Tedarik zincirinde (TL'ye ve tesis içi CO2'ye eklenmez): geri ergitme {{ yontem.tedarik_dogalgaz_kwh | binlik }} kWh doğalgaz, {{ yontem.tedarik_co2_ergitme_kg | binlik }} kg CO2; metal kaybı {{ yontem.tedarik_co2_metal_kaybi_kg | binlik }} kg CO2. ·
+  Sağlam ürünün karbon göstergeleri (kg CO2-eşd./kg): ürün karbon ayak izi (beşikten kapıya) {{ yontem.karbon_ayak_izi_kg_kg | sayi(2) }} · CBAM gömülü emisyon tahmini {{ yontem.cbam_tahmini_kg_kg | sayi(2) }}.
+</div>
+<div class="yorum">{{ kayip_yorumu }}</div>
+</section>
+
+<section>
+<h2>Enerji maliyeti – fiyat ve miktar sapması</h2>
+{% if enerji_sapmasi %}
+<table>
+  <tr>
+    <th>Enerji</th><th class="sayi">Boşa giden</th><th class="sayi">Fiyat</th>
+    <th class="sayi">Yıllık standart fiyat (1 Ocak)</th><th class="sayi">Fiyat sapması</th>
+    <th class="sayi">Miktar sapması</th><th class="sayi">Toplam sapma</th>
+  </tr>
+  {% for t in enerji_sapmasi.tasiyicilar.values() %}
+  <tr>
+    <td>{{ t.ad | capitalize }}</td>
+    <td class="sayi">{{ t.bosa_kwh | binlik }} kWh</td>
+    <td class="sayi">{{ t.fiyat | sayi(3) }} TL/kWh</td>
+    <td class="sayi">{{ t.standart_fiyat | sayi(3) }} TL/kWh</td>
+    <td class="sayi">{{ t.fiyat_sapmasi | isaretli_tl }}</td>
+    <td class="sayi">{{ t.miktar_sapmasi | isaretli_tl }}</td>
+    <td class="sayi">{{ (t.fiyat_sapmasi + t.miktar_sapmasi) | isaretli_tl }}</td>
+  </tr>
+  {% endfor %}
+  <tr class="toplam">
+    <td>Toplam</td><td></td><td></td><td></td>
+    <td class="sayi">{{ enerji_sapmasi.fiyat_sapmasi | isaretli_tl }}</td>
+    <td class="sayi">{{ enerji_sapmasi.miktar_sapmasi | isaretli_tl }}</td>
+    <td class="sayi">{{ enerji_sapmasi.sapma | isaretli_tl }}</td>
+  </tr>
+</table>
+<div class="aciklama">Fiyat sapması = (fiyat − standart fiyat) × kWh · miktar sapması = (kWh − standart kWh) × standart fiyat; standart kWh = önceki {{ enerji_sapmasi.onceki_vardiya_sayisi }} vardiyada kütük kg başına kWh × bu vardiyanın kütüğü (hacim farkı sapmaya girmez).</div>
 {% endif %}
+<div class="yorum">{{ sapma_yorumu }}</div>
+</section>
+
+<section class="yontem">
+<h2>Yöntem ve varsayımlar</h2>
+{% set y = yontem %}
+<p><b>Değişken kayıp</b> = net malzeme (kütük {{ y.kutuk_fiyati | sayi(0) }} − hurda {{ y.hurda_degeri | sayi(0) }} = {{ y.net_tl_kg | sayi(0) }} TL/kg) + boşa giden elektrik ({{ y.elektrik_fiyati | sayi(3) }} TL/kWh) ve doğalgaz ({{ y.dogalgaz_fiyati | sayi(3) }} TL/kWh) + boya, kimyasal, ambalaj; fire, oluştuğu aşama dahil o aşamaya kadarki enerjiyi ve malzemeyi götürür.
+<b>Hurda değeri duyarlılığı:</b> net malzeme değişken kaybın {{ y.net_pay | yuzde(1) }} kadarı ve kütük–hurda farkı varsayımına dayanır; fark 1 TL/kg değişirse kayıp {{ y.fire_kg | tl }} değişir; hurda değeri kütüğün %{{ (y.hurda_duyarlilik_orani * 100) | sayi(0) }}'i ({{ y.hurda_duyarlilik_degeri | sayi(0) }} TL/kg) olsaydı kayıp <span class="bolunmez">{{ y.hurda_duyarlilik_artis | degisim }}</span> {% if y.hurda_duyarlilik_artis >= 0 %}artardı{% else %}azalırdı{% endif %}.</p>
+<p><b>Kapasite kaybı</b> (fırsat maliyeti) = sabit maliyet × (1 − randıman). Teorik üst sınır: yapısal firenin prosesin doğası gereği kaçınılmaz kısmı da dahil; tamamı kurtarılabilir değildir. Değişken kayıpla toplanmaz.
+<b>Tedarik zinciri:</b> geri ergitme enerjisi ve ergitme kaybı hurda fiyatının içinde, TL'ye girmez; CO2'si tesis içine eklenmez. Metal kaybı ergitme kaybı oranı varsayımına ({{ y.ergitme_kaybi_orani | yuzde(0) }}) dayanır; oran yarıya inerse kalem de yarıya iner.</p>
+<p><b>Karşılaştırma:</b> oklar değişken kayıp, enerji ve CO2'de kütük kg başına değeri, kapasite kaybı ve CBAM'de değerin kendisini önceki {{ karsilastirma_vardiya_sayisi }} vardiyayla karşılaştırır. Enerji: fiyat sapması yıllık standart fiyata (1 Ocak), miktar sapması önceki vardiyaların kütük kg başına kWh'ına göre.</p>
+<p><b>Kaynaklar:</b> elektrik {{ y.elektrik_emisyon_faktoru | sayi(3) }} kg CO2-eşd./kWh (ETKB 2022, tüketim noktası); doğalgaz {{ y.dogalgaz_emisyon_faktoru | sayi(3) }} kg CO2/kWh (IPCC 2006); kütük ayak izi {{ y.kutuk_gomulu_emisyon | sayi(1) }} kg CO2-eşd./kg (IAI, birincil alüminyum 2023 ortalaması, beşikten kapıya). CBAM: kütüğün doğrudan emisyonu {{ y.kutuk_cbam_dogrudan_emisyon | sayi(3) }} (Türkiye varsayılan değeri, KN 7601; (AB) 2025/2621 Ek I, 2026/1740 ile düzeltilmiş) + tesis doğalgazı, elektrik yok; brüt yöntem (Komisyon, Guidance No. 3, s. 34, 107); işaretleme payı yok. Tahmindir, doğrulanmış beyan değildir. Fiyat, kütük, hurda ve malzeme değerleri varsayımdır.</p>
 </section>
 
 </body>

@@ -74,8 +74,10 @@ def tl(deger: float | None, basamak: int = 0) -> str:
 
 
 def isaretli_tl(deger: float, basamak: int = 0) -> str:
-    """37,19 → "+37 TL", −1250 → "−1.250 TL" (eksi işareti U+2212)."""
-    isaret = "+" if deger >= 0 else "−"
+    """37,19 → "+37 TL", −1250 → "−1.250 TL" (eksi işareti U+2212); sıfıra yuvarlanan "0 TL"."""
+    if round(deger, basamak) == 0:
+        return tl(0, basamak)
+    isaret = "+" if deger > 0 else "−"
     return isaret + tl(abs(deger), basamak)
 
 

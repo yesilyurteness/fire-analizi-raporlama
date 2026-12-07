@@ -11,6 +11,7 @@ from analiz.bicim import VARDIYA_ADLARI, gun_ay, isaretli_tl, isaretli_yuzde, pu
 SON_VARDIYA_SAYISI = 10
 ESIT_ESIGI_ORAN = 0.0005   # 0,05 puandan küçük farklar "aynı düzeyde"
 ESIT_ESIGI_TL = 0.5        # 0,5 TL'den küçük sapmalar "yok" sayılır
+BASKINLIK_ESIGI = 2 / 3    # "Sapmanın büyük kısmı ...": büyük olan, |fiyat| + |miktar|'ın 2/3'ünden fazla
 
 
 def _ortalama(tablo: pd.DataFrame) -> float:
@@ -68,8 +69,8 @@ def toplam_yorumu(tablo: pd.DataFrame) -> str:
                             f"{puan(a - b, 2)} {yon}.")
 
     if son["sinir_disi"]:
-        cumleler.append("Değişimin hangi aşamadan geldiği için sebep tablosu ve Pareto "
-                        "birlikte değerlendirilmelidir.")
+        cumleler.append("Değişimin hangi aşamadan geldiği için sebep tablosu ve kaybın bedeli "
+                        "tablosu birlikte değerlendirilmelidir.")
     return " ".join(cumleler)
 
 
@@ -170,19 +171,21 @@ def enerji_sapmasi_yorumu(sapma: dict | None) -> str:
             f"vardiyaya göre elektrikte {isaretli_yuzde(e['miktar_degisimi'])}, "
             f"doğalgazda {isaretli_yuzde(g['miktar_degisimi'])}.")
 
-    # Hangisi baskın: büyük olan, toplam sapmanın yarısından fazlaysa.
-    if abs(toplam) >= ESIT_ESIGI_TL and abs(fiyat) != abs(miktar):
+    # Hangisi baskın: büyük olan, |fiyat| + |miktar| toplamının üçte ikisinden fazlaysa.
+    # ("Toplam sapmanın yarısı" kuralı aynı yöndeki sapmalarda her zaman sağlanırdı.)
+    if abs(toplam) >= ESIT_ESIGI_TL:
         buyuk, ad = (fiyat, "fiyattan") if abs(fiyat) > abs(miktar) else (miktar, "miktardan")
-        if abs(buyuk) > abs(toplam) / 2:
+        if abs(buyuk) > BASKINLIK_ESIGI * (abs(fiyat) + abs(miktar)):
             cumleler.append(f"Sapmanın büyük kısmı {ad}.")
     return " ".join(cumleler)
 
 
 def kayip_bedeli_yorumu(tablo: pd.DataFrame, ayrinti: bool = True) -> str:
-    """"Kaybın bedeli" tablosunun yorumu (bedel_verisi.kalem_tablosu, sıralı).
+    """"Kaybın bedeli" tablosunun yorumu (bedel_verisi.kalem_tablosu, TL'ye göre sıralı).
 
     1. sayfada (ayrinti=False): yapısal firenin payı ve en büyük kusur kalemi.
-    Ayrıntıda ayrıca kg başına en pahalı kusur kalemi.
+    Ayrıntıda ayrıca (v1'deki Pareto yorumunun TL karşılığı) kusurlu firenin değişken
+    kaybında ilk 3 aşamanın payı ve kg başına en pahalı kusur kalemi.
     """
     yapisal = tablo[tablo["tur"] == "yapisal"].iloc[0]
     kusur = tablo[tablo["tur"] == "kusur"]
@@ -200,19 +203,13 @@ def kayip_bedeli_yorumu(tablo: pd.DataFrame, ayrinti: bool = True) -> str:
     unvan = "en büyüğü ve kg başına en pahalısı" if ayni else "en büyüğü"
     cumleler.append(f"Kusur kalemleri içinde {unvan} {buyuk['kalem']} "
                     f"({tl(buyuk['degisken_tl'])}, {yuzde(buyuk['pay'], 1)}{tl_kg}){ek}.")
+    # İlk 3 aşamanın payı; 3 ya da daha az kalemde hep %100 olacağı için yazılmaz.
+    if ayrinti and len(kusur) > 3:
+        kusur_tl = kusur["degisken_tl"].sum()
+        adlar = ", ".join(kusur["kalem"].head(3))
+        cumleler.append(f"Kusurlu firenin değişken kaybında ({tl(kusur_tl)}) ilk 3 aşamanın "
+                        f"({adlar}) payı {yuzde(kusur['degisken_tl'].head(3).sum() / kusur_tl, 1)}.")
     if ayrinti and not ayni:
         cumleler.append(f"Kg başına en pahalı fire {pahali['kalem']} ({sayi(pahali['tl_kg'], 2)} TL/kg; "
                         f"yapısal fire {sayi(yapisal['tl_kg'], 2)} TL/kg).")
-    return " ".join(cumleler)
-
-
-def pareto_yorumu(pareto: pd.DataFrame) -> str:
-    """Aşama bazında Pareto grafiğinin yorumu (pareto büyükten küçüğe sıralı)."""
-    ilk = pareto.iloc[0]
-    cumleler = [f"En büyük pay {ilk['asama']} aşamasında ({yuzde(ilk['pay'], 1)})."]
-    adet = min(3, len(pareto))
-    if adet >= 2:
-        adlar = ", ".join(pareto["asama"].head(adet))
-        cumleler.append(f"İlk {adet} aşamanın ({adlar}) toplam payı "
-                        f"{yuzde(pareto['kumulatif_pay'].iloc[adet - 1], 1)}.")
     return " ".join(cumleler)

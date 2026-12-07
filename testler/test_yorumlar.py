@@ -6,7 +6,7 @@ import pandas as pd
 
 from analiz.bedel_verisi import enerji_sapmasi, kalem_tablosu
 from analiz.yorumlar import (
-    alarm_ozeti, enerji_sapmasi_yorumu, kayip_bedeli_yorumu, pareto_yorumu, sebep_yorumu,
+    alarm_ozeti, enerji_sapmasi_yorumu, kayip_bedeli_yorumu, sebep_yorumu,
     sinirsiz_toplam_yorumu, toplam_yorumu,
 )
 from testler.test_bedel_verisi import ONCE, ONCEKI, SONRA, ornek_bedel, sapma_bedeli
@@ -73,7 +73,8 @@ def test_toplam_ust_sinirin_ustunde_eylem_onerir():
     assert toplam_yorumu(tablo) == (
         "Bu vardiyanın kusur fire oranı (%10,00) üst sınırın (%8,00) üstünde. "
         "Son 10 vardiyanın ortalaması (%6,40), önceki 20 vardiyaya (%5,00) göre 1,40 puan yüksek. "
-        "Değişimin hangi aşamadan geldiği için sebep tablosu ve Pareto birlikte değerlendirilmelidir."
+        "Değişimin hangi aşamadan geldiği için sebep tablosu ve kaybın bedeli tablosu birlikte "
+        "değerlendirilmelidir."
     )
 
 
@@ -147,21 +148,6 @@ def test_sebep_alt_sinirin_altinda_kok_neden_onermez():
     )
 
 
-# --- Pareto ---------------------------------------------------------------------------------
-
-def test_pareto_yorumu():
-    pareto = pd.DataFrame({
-        "asama": ["Toz boya", "Pres", "Eloksal", "Kesme"],
-        "pay": [0.40, 0.16, 0.12, 0.10],
-    })
-    pareto["kumulatif_pay"] = pareto["pay"].cumsum()
-
-    assert pareto_yorumu(pareto) == (
-        "En büyük pay Toz boya aşamasında (%40,0). "
-        "İlk 3 aşamanın (Toz boya, Pres, Eloksal) toplam payı %68,0."
-    )
-
-
 # --- Enerji maliyeti: fiyat ve miktar sapması (plandaki el örneği) ---------------------
 
 def test_sapma_yorumu_zamdan_once():
@@ -187,6 +173,21 @@ def test_sapma_yorumu_zamdan_sonra():
     )
 
 
+def test_sapma_yorumu_baskinlik_esigi():
+    # Zamdan sonra: fiyat 37,19, miktar 16,15 → fiyat, toplamın (53,34) %69,7'si > 2/3: yazılır
+    # (test_sapma_yorumu_zamdan_sonra). Burada önceki vardiyanın kWh'ı daha düşük:
+    # miktar (85,515 − 78) × 4 + (54,905 − 50) × 1,7 = 38,40; fiyat 37,19 → büyük olan
+    # toplamın (75,59) %50,8'i < 2/3: "büyük kısmı" cümlesi yazılmaz.
+    s = enerji_sapmasi(sapma_bedeli(1500, 85.515, 54.905, SONRA), [sapma_bedeli(1500, 78, 50, ONCE)])
+    assert enerji_sapmasi_yorumu(s) == (
+        "Boşa giden enerji 473 TL; standarda göre +76 TL. "
+        "Fiyat sapması +37 TL (elektrik +20 TL, doğalgaz +17 TL; birim fiyat yıllık standart "
+        "fiyata (1 Ocak) göre elektrik %+5,8, doğalgaz %+18,6). "
+        "Miktar sapması +38 TL: kütük kg başına boşa giden enerji önceki 1 vardiyaya göre "
+        "elektrikte %+9,6, doğalgazda %+9,8."
+    )
+
+
 def test_sapma_yorumu_standartla_ayni():
     s = enerji_sapmasi(sapma_bedeli(3000, 165, 105, ONCE), ONCEKI)
     assert enerji_sapmasi_yorumu(s) == (
@@ -209,11 +210,14 @@ def test_kayip_bedeli_yorumu_ozet_ve_ayrinti():
         "Değişken kaybın yapısal fireden gelen payı %83,0 (5.970 TL); kontrol grafikleri yalnızca "
         "kusurlu fireyi izler. Kusur kalemleri içinde en büyüğü Toz boya (692 TL, %9,6)."
     )
-    # En büyük kalem kg başına da en pahalısı: tek cümlede birleşir.
+    # En büyük kalem kg başına da en pahalısı: tek cümlede birleşir. Ardından Pareto cümlesi
+    # (TL): kusur kalemleri 691,86 + 168,54 + 159,19 + 122,01 + 79,71 = 1.221,31 TL;
+    # ilk 3 = 1.019,58 → %83,5.
     assert kayip_bedeli_yorumu(t) == (
         "Değişken kaybın yapısal fireden gelen payı %83,0 (5.970 TL); kontrol grafikleri yalnızca "
         "kusurlu fireyi izler. Kusur kalemleri içinde en büyüğü ve kg başına en pahalısı Toz boya "
-        "(692 TL, %9,6; 40,70 TL/kg; yapısal fire 26,53 TL/kg)."
+        "(692 TL, %9,6; 40,70 TL/kg; yapısal fire 26,53 TL/kg). Kusurlu firenin değişken kaybında "
+        "(1.221 TL) ilk 3 aşamanın (Toz boya, Eloksal, Pres) payı %83,5."
     )
 
 
@@ -232,5 +236,6 @@ def test_kayip_bedeli_yorumu_en_pahali_farkli_ve_alarm():
         "kontrol dışı sebep var. Kg başına en pahalı fire Ahşap desen (61,50 TL/kg; yapısal fire "
         "26,60 TL/kg)."
     )
-    # 1. sayfada en pahalı kalem cümlesi yok.
+    # 1. sayfada en pahalı kalem cümlesi yok; 2 kusur kaleminde "ilk 3" cümlesi de yok.
     assert "Kg başına" not in kayip_bedeli_yorumu(t, ayrinti=False)
+    assert "ilk 3" not in kayip_bedeli_yorumu(t)

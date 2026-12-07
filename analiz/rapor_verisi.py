@@ -6,20 +6,25 @@ tabloları alır. Bu yüzden küçük örnek verilerle test edilebilir.
 
 import pandas as pd
 
+from analiz.bedel_verisi import (
+    bedel_kutularini_hazirla, enerji_sapmasi, fazla_fire_bedeli, kalem_tablosu, ozet_tablosu,
+    vardiya_bedelleri, yontem_degerleri,
+)
 from analiz.bicim import VARDIYA_ADLARI, tarih_metni, yuzde
 from analiz.karsilastirma import ok_rengi, yon_belirle
 from analiz.kontrol_grafigi import laney_p_hesapla, sebep_bazinda_laney_p, zaman_sirasina_diz
 from analiz.oranlar import asamaya_giren_kg_hesapla, vardiya_oranlarini_hesapla
 from analiz.yorumlar import (
-    SON_VARDIYA_SAYISI, alarm_ozeti, pareto_yorumu, sebep_yorumu, sinirsiz_toplam_yorumu,
-    toplam_yorumu,
+    SON_VARDIYA_SAYISI, alarm_ozeti, enerji_sapmasi_yorumu, kayip_bedeli_yorumu, sebep_yorumu,
+    sinirsiz_toplam_yorumu, toplam_yorumu,
 )
 
 EN_AZ_GECMIS = 20                 # sınır hesabı için en az vardiya (raporlanan dahil);
                                   # sebep grafiğinde: aşamanın çalıştığı en az vardiya
 KARSILASTIRMA_VARDIYA_SAYISI = 30 # özet kutularındaki ortalama: önceki 30 vardiya
 GRAFIK_VARDIYA_SAYISI = 30        # kontrol grafiklerinde gösterilen son vardiya sayısı
-EN_FAZLA_SEBEP_GRAFIGI = 3        # 2 sayfaya sığması için gösterilen sebep grafiği sayısı
+EN_FAZLA_SEBEP_GRAFIGI = 2        # 3 sayfaya sığması için gösterilen sebep grafiği sayısı;
+                                  # fazlası yalnızca alarm tablosunda
 ESIT_ESIGI_ORAN = 0.0005          # 0,05 puandan küçük oran farkları "≈"
 ESIT_ESIGI_KG = 0.005             # %0,5'ten küçük kg değişimleri "≈"
 
@@ -150,36 +155,6 @@ def durum_bandi_olustur(
     return {"seviye": seviye, "simge": simge, "metin": metin[0].upper() + metin[1:] + "."}
 
 
-# --- Pareto (aşama bazında) ----------------------------------------------------------
-
-def pareto_hesapla(sebep_kg: pd.DataFrame, alarmlar: list[dict]) -> pd.DataFrame:
-    """Kusurlu fireyi aşamaya göre toplar, büyükten küçüğe dizer; pay ve kümülatif payı ekler.
-
-    sebep_kg: asama ve kusurlu_kg kolonları (sebep başına bir satır).
-    alarm_notu: aşamada alarm veren sebep varsa "(alarm: kabarcık)", yoksa boş.
-    Çubuk rengi değişmez: aşamanın toplamı değil, içindeki bir sebep kontrol dışıdır.
-    """
-    kolonlar = ["asama", "kusurlu_kg", "pay", "kumulatif_pay", "alarm_notu"]
-    if sebep_kg.empty or sebep_kg["kusurlu_kg"].sum() == 0:
-        return pd.DataFrame(columns=kolonlar)
-
-    tablo = (sebep_kg.groupby("asama", as_index=False)["kusurlu_kg"].sum()
-             # kind="stable": eşit değerlerde sıra her çalıştırmada aynı kalsın.
-             .sort_values("kusurlu_kg", ascending=False, kind="stable")
-             .reset_index(drop=True))
-    tablo["pay"] = tablo["kusurlu_kg"] / tablo["kusurlu_kg"].sum()
-    tablo["kumulatif_pay"] = tablo["pay"].cumsum()
-
-    alarm_adlari = {}
-    for a in alarmlar:
-        alarm_adlari.setdefault(a["asama"], []).append(a["sebep_adi"])
-    tablo["alarm_notu"] = [
-        f"(alarm: {', '.join(alarm_adlari[asama])})" if asama in alarm_adlari else ""
-        for asama in tablo["asama"]
-    ]
-    return tablo[kolonlar]
-
-
 # --- Rapor verisinin tamamı --------------------------------------------------------
 
 def rapor_verisi_hazirla(
@@ -189,11 +164,13 @@ def rapor_verisi_hazirla(
     fire_kayitlari: pd.DataFrame,
     kusur_sebepleri: pd.DataFrame,
     rota_asamalari: pd.DataFrame,
+    parametreler: pd.DataFrame,
 ) -> dict:
     """Bir vardiyanın raporunda gösterilecek bütün değerleri hazırlar.
 
     Kontrol sınırları yalnızca raporlanan vardiya ve öncesindeki vardiyalarla
-    hesaplanır; gelecekteki veri kullanılmaz.
+    hesaplanır; gelecekteki veri kullanılmaz. TL, kWh ve CO2 her vardiyanın kendi
+    tarihinde geçerli parametrelerle hesaplanır.
     """
     # Raporlanan vardiya ve öncesi (zaman sırasıyla).
     sirali = zaman_sirasina_diz(vardiyalar)
@@ -281,6 +258,28 @@ def rapor_verisi_hazirla(
         )
         veri["toplam_yorumu"] = sinirsiz_toplam_yorumu(len(gecmis), EN_AZ_GECMIS)
 
+    # Kaybın bedeli: bu vardiya ve kutulardaki karşılaştırmanın önceki vardiyaları.
+    bedeller = vardiya_bedelleri(onceki_kodlar + [vardiya_kodu], vardiyalar, pres_calismalari,
+                                 fire_kayitlari, kusur_sebepleri, rota_asamalari, parametreler)
+    bu_bedel = bedeller[vardiya_kodu]
+    onceki_bedel = [bedeller[k] for k in onceki_kodlar]
+    kalemler = kalem_tablosu(bu_bedel, {a["asama"] for a in veri["alarmlar"]})
+    for a in veri["alarmlar"]:
+        # Değişken kayıp TL/kg ile; kapasite kaybı girmez.
+        a["fazla_fire_tl"] = fazla_fire_bedeli(a["fazla_fire_kg"], a["asama"], kalemler)
+    veri.update({
+        "bedel_kutulari": bedel_kutularini_hazirla(bu_bedel, onceki_bedel),
+        "kalemler": kalemler.to_dict("records"),
+        "kalem_ozeti": ozet_tablosu(kalemler).to_dict("records"),
+        "kalem_toplami": kalemler[["kg", "elektrik_kwh", "dogalgaz_kwh", "co2_kg", "degisken_tl"]]
+                         .sum().to_dict(),
+        "kayip_yorumu_ozet": kayip_bedeli_yorumu(kalemler, ayrinti=False),
+        "kayip_yorumu": kayip_bedeli_yorumu(kalemler),
+        "enerji_sapmasi": enerji_sapmasi(bu_bedel, onceki_bedel),
+        "yontem": yontem_degerleri(bu_bedel),
+    })
+    veri["sapma_yorumu"] = enerji_sapmasi_yorumu(veri["enerji_sapmasi"])
+
     veri["sebep_grafikleri"] = veri["alarmlar"][:EN_FAZLA_SEBEP_GRAFIGI]
     veri["grafiksiz_alarm_sayisi"] = len(veri["alarmlar"]) - len(veri["sebep_grafikleri"])
     veri["alarm_sayisi"] = len(veri["alarmlar"]) + int(veri["toplam_sinir_disi"])
@@ -288,6 +287,4 @@ def rapor_verisi_hazirla(
         veri["yeterli_gecmis"], veri["toplam_sinir_disi"], len(veri["alarmlar"])
     )
     veri["durum"] = durum_bandi_olustur(veri["yeterli_gecmis"], toplam, veri["alarmlar"])
-    veri["pareto"] = pareto_hesapla(sebep_kg, veri["alarmlar"])
-    veri["pareto_yorumu"] = pareto_yorumu(veri["pareto"]) if len(veri["pareto"]) else None
     return veri

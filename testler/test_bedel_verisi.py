@@ -59,6 +59,11 @@ def test_kalem_tablosu():
 
     assert t.index.tolist() == ["Yapısal fire", "Toz boya", "Eloksal", "Pres", "Paketleme", "Kesme"]
     assert t["pay"].sum() == pytest.approx(1)
+    # TL'ye göre sıralı Pareto: değişken kayıp azalan, kümülatif pay 1'e çıkar.
+    assert t["degisken_tl"].is_monotonic_decreasing
+    assert t["kumulatif_pay"].tolist() == pytest.approx(t["pay"].cumsum().tolist())
+    assert t["kumulatif_pay"].iloc[-1] == pytest.approx(1)
+    assert t.loc["Toz boya", "kumulatif_pay"] == pytest.approx((5969.5875 + 691.8575) / 7190.8985)
     assert t.loc["Toz boya", "tl_kg"] == pytest.approx(691.8575 / 17)          # 40,70
     assert t.loc["Toz boya", ["elektrik_kwh", "dogalgaz_kwh"]].tolist() == pytest.approx([6.63, 6.375])
     assert t.loc["Yapısal fire", "co2_kg"] == pytest.approx(67.5 * 0.478 + 43.875 * 0.202)
@@ -107,18 +112,18 @@ def test_kutular_hacimden_bagimsiz_karsilastirir():
     assert degisken["deger"] == 20000                          # büyük sayı: toplam TL
     assert degisken["ortalama"] == pytest.approx(5)            # 20000 TL ÷ 4000 kg
     assert degisken["yon"] == "≈" and degisken["ok_rengi"] == "yardimci"
-    assert degisken["karsilastirma"] == "ok: kütük kg başına"
+    assert degisken["karsilastirma"] and degisken["alt_etiket"] == "ok: kütük kg başına"
     enerji = k["Boşa giden enerji"]                            # 0,55 / 0,50 → %+10
     assert enerji["fark"] == pytest.approx(0.10)
     assert (enerji["yon"], enerji["ok_rengi"]) == ("▲", "kritik")
     # Kapasite kaybı doğrudan TL: ort. 60000 → %+10
     kapasite = k["Kapasite kaybı"]
-    assert kapasite["fark"] == pytest.approx(0.10) and kapasite["karsilastirma"] is None
-    assert "teorik üst sınır" in kapasite["not"]
-    assert k["Tesis içi CO2 (boşa giden)"]["yon"] == "≈"
+    assert kapasite["fark"] == pytest.approx(0.10) and not kapasite["karsilastirma"]
+    assert kapasite["alt_etiket"] == "fırsat maliyeti" and kapasite["not"] == "teorik üst sınır"
+    assert k["Boşa giden CO2"]["yon"] == "≈"
     # CBAM sağlam ürünle ağırlıklı: (2 × 800 + 3 × 2400) / 3200 = 2,75
-    assert k["CBAM gömülü emisyon tahmini"]["ortalama"] == pytest.approx(2.75)
-    assert k["CBAM gömülü emisyon tahmini"]["yon"] == "≈"
+    assert k["CBAM gömülü emisyon"]["ortalama"] == pytest.approx(2.75)
+    assert k["CBAM gömülü emisyon"]["yon"] == "≈"
 
 
 def test_kutular_onceki_vardiya_yoksa_karsilastirma_yok():

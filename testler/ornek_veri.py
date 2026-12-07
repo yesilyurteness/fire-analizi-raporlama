@@ -10,6 +10,8 @@ from datetime import date
 
 import pandas as pd
 
+from testler.test_parametreler import migrasyon_parametreleri
+
 SEBEP_ADLARI = {
     1: ("Toz boya", "kabarcık"),
     2: ("Pres", "kalıp izi"),
@@ -26,7 +28,8 @@ def ornek_veri(sebep_degerleri: dict | None = None, gun_sayisi: int = 11):
     """1 Ocak'tan başlayarak gun_sayisi × 2 vardiyalık veri hazırlar.
 
     Dönüş: (vardiya kodları, vardiyalar, pres_calismalari, fire_kayitlari, kusur_sebepleri,
-            rota_asamalari)
+            rota_asamalari, parametreler)
+    Parametreler migration dosyalarındaki gerçek değerlerdir (maliyet, enerji, emisyon).
     """
     if sebep_degerleri is None:
         sebep_degerleri = {1: SICRAMALI, 2: DUZENLI}
@@ -53,8 +56,9 @@ def ornek_veri(sebep_degerleri: dict | None = None, gun_sayisi: int = 11):
         [(sebep_id, *SEBEP_ADLARI[sebep_id]) for sebep_id in sebep_degerleri],
         columns=["sebep_id", "asama", "sebep_adi"],
     )
-    asamalar = list(dict.fromkeys(asama for asama, _ in SEBEP_ADLARI.values()))
+    # Rota Pres ile başlar (kütle akışı bunu ister); sıra sebep paydasını etkilemez.
+    asamalar = ["Pres", "Kesme", "Toz boya", "Eloksal", "Paketleme"]
     rota_asamalari = pd.DataFrame({
         "rota": TEST_ROTASI, "sira": range(1, len(asamalar) + 1), "asama": asamalar,
     })
-    return kodlar, vardiyalar, pres, fire, sebepler, rota_asamalari
+    return kodlar, vardiyalar, pres, fire, sebepler, rota_asamalari, migrasyon_parametreleri()

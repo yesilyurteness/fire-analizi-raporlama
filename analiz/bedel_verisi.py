@@ -55,6 +55,7 @@ def vardiya_bedelleri(
         standart = gecerli_parametreler(parametreler, date(tarih.year, 1, 1))
         enerji = enerji_ve_emisyon_hesapla(vardiya, rota_asamalari, secili)
         sonuc[kod] = {
+            "secili": secili,
             "enerji": enerji,
             "maliyet": maliyet_hesapla(enerji, secili),
             "fiyat": {t: _deger(secili, f"{t}_fiyati") for t in TASIYICILAR},
@@ -77,14 +78,22 @@ def _co2_kg(b: dict) -> float:
 
 # --- Kutular --------------------------------------------------------------------------
 
-def _kutu(etiket, tur, deger, olcu, ortalama, iyi_yon, karsilastirma=None, not_=None, basamak=0):
-    """Bir bedel kutusu. olcu: karşılaştırılan değer (kütük kg başına ya da değerin kendisi)."""
+def _kutu(etiket, alt_etiket, tur, deger, olcu, ortalama, iyi_yon, birim, olcu_basamak,
+          karsilastirma=False, not_=None, basamak=0):
+    """Bir bedel kutusu.
+
+    deger: kutudaki büyük sayı (tur: "tl", "co2" ya da "kg_kg"; basamak ondalık).
+    olcu: karşılaştırılan değer (kütük kg başına ya da değerin kendisi), birimi `birim`.
+    alt_etiket: etiketin altındaki kısa satır (okun neyi karşılaştırdığı ya da göstergenin niteliği).
+    karsilastirma: ok kütük kg başına değeri karşılaştırıyorsa True (kutuda "bu vardiya" satırı).
+    not_: kutunun en altındaki uzun not.
+    """
     fark = None if ortalama is None or ortalama == 0 else olcu / ortalama - 1
     yon = yon_belirle(fark, ESIT_ESIGI_GORELI)
     return {
-        "etiket": etiket, "tur": tur, "deger": deger, "basamak": basamak,
+        "etiket": etiket, "alt_etiket": alt_etiket, "tur": tur, "deger": deger, "basamak": basamak,
         "karsilastirma": karsilastirma, "not": not_,
-        "olcu": olcu, "ortalama": ortalama, "fark": fark,
+        "olcu": olcu, "ortalama": ortalama, "fark": fark, "birim": birim, "olcu_basamak": olcu_basamak,
         "yon": yon, "ok_rengi": ok_rengi(yon, iyi_yon),
     }
 
@@ -107,21 +116,24 @@ def bedel_kutularini_hazirla(bu: dict, onceki: list[dict]) -> list[dict]:
     cbam = bu["enerji"]["cbam_tahmini_kg_kg"]
     kutuk_basina = "ok: kütük kg başına"
 
+    # Kutular dar: etiket ve altındaki satır tek satıra sığacak kadar kısa; uzun not en altta.
     kutular = [
-        _kutu("Değişken kayıp", "tl", _degisken_tl(bu), kg_basina(_degisken_tl, bu),
-              ort_kg_basina(_degisken_tl), "asagi", karsilastirma=kutuk_basina),
-        _kutu("Boşa giden enerji", "tl", _enerji_tl(bu), kg_basina(_enerji_tl, bu),
-              ort_kg_basina(_enerji_tl), "asagi", karsilastirma=kutuk_basina),
-        _kutu("Kapasite kaybı", "tl", kapasite, kapasite,
+        _kutu("Değişken kayıp", kutuk_basina, "tl", _degisken_tl(bu), kg_basina(_degisken_tl, bu),
+              ort_kg_basina(_degisken_tl), "asagi", "TL/kg", 2, karsilastirma=True),
+        _kutu("Boşa giden enerji", kutuk_basina, "tl", _enerji_tl(bu), kg_basina(_enerji_tl, bu),
+              ort_kg_basina(_enerji_tl), "asagi", "TL/kg", 3, karsilastirma=True),
+        _kutu("Kapasite kaybı", "fırsat maliyeti", "tl", kapasite, kapasite,
               (sum(b["maliyet"]["kapasite_kaybi_tl"] for b in onceki) / len(onceki)) if onceki else None,
-              "asagi", not_="fırsat maliyeti · teorik üst sınır"),
-        _kutu("Tesis içi CO2 (boşa giden)", "co2", _co2_kg(bu), kg_basina(_co2_kg, bu),
-              ort_kg_basina(_co2_kg), "asagi", karsilastirma=kutuk_basina),
+              "asagi", "TL", 0, not_="teorik üst sınır"),
+        # Tesis içi (tedarik zinciri hariç): satırın altındaki notta yazılır.
+        _kutu("Boşa giden CO2", kutuk_basina, "co2", _co2_kg(bu), kg_basina(_co2_kg, bu),
+              ort_kg_basina(_co2_kg), "asagi", "kg/kg", 3, karsilastirma=True),
         # CBAM ortalaması sağlam ürünle ağırlıklı: Σ (gösterge × sağlam) ÷ Σ sağlam.
-        _kutu("CBAM gömülü emisyon tahmini", "kg_kg", cbam, cbam,
+        # Ad iki satırda: "CBAM gömülü emisyon" + "tahmini".
+        _kutu("CBAM gömülü emisyon", "tahmini", "kg_kg", cbam, cbam,
               (sum(b["enerji"]["cbam_tahmini_kg_kg"] * b["enerji"]["saglam_kg"] for b in onceki)
                / sum(b["enerji"]["saglam_kg"] for b in onceki)) if onceki else None,
-              "asagi", not_="kg CO2-eşd./kg sağlam ürün", basamak=2),
+              "asagi", "", 2, not_="kg CO2-eşd./kg sağlam ürün", basamak=2),
     ]
     return kutular
 
@@ -129,19 +141,23 @@ def bedel_kutularini_hazirla(bu: dict, onceki: list[dict]) -> list[dict]:
 # --- Kalem tabloları ------------------------------------------------------------------
 
 def kalem_tablosu(bu: dict, alarmli_asamalar=()) -> pd.DataFrame:
-    """Bütün kalemler (yapısal fire + kusurun oluştuğu her aşama): kg, kWh, CO2, TL, pay, TL/kg.
+    """Bütün kalemler (yapısal fire + kusurun oluştuğu her aşama): kg, kWh, CO2, TL, pay,
+    kümülatif pay, TL/kg.
 
-    Yapısal fire önce, kusur kalemleri değişken kayba göre büyükten küçüğe.
-    alarm: kalemin aşamasında bu vardiyada kontrol dışı sebep var.
+    TL'ye göre sıralı bir Pareto tablosu: değişken kayba göre büyükten küçüğe (v2'de kg Pareto
+    grafiğinin yerini alır). alarm: kalemin aşamasında bu vardiyada kontrol dışı sebep var.
     """
     m = bu["maliyet"]["kalemler"]
     e = bu["enerji"]["kalemler"][["kalem", "elektrik_kwh", "dogalgaz_kwh", "co2_kg"]]
-    tablo = m[["tur", "kalem", "kg", "degisken_tl"]].merge(e, on="kalem", how="left")
+    tablo = (m[["tur", "kalem", "kg", "degisken_tl"]].merge(e, on="kalem", how="left")
+             # kind="stable": eşit değerlerde sıra her çalıştırmada aynı kalsın.
+             .sort_values("degisken_tl", ascending=False, kind="stable").reset_index(drop=True))
     tablo["pay"] = tablo["degisken_tl"] / tablo["degisken_tl"].sum()
+    tablo["kumulatif_pay"] = tablo["pay"].cumsum()
     tablo["tl_kg"] = tablo["degisken_tl"] / tablo["kg"]
     tablo["alarm"] = (tablo["tur"] == "kusur") & tablo["kalem"].isin(list(alarmli_asamalar))
     return tablo[["tur", "kalem", "kg", "elektrik_kwh", "dogalgaz_kwh", "co2_kg",
-                  "degisken_tl", "pay", "tl_kg", "alarm"]]
+                  "degisken_tl", "pay", "kumulatif_pay", "tl_kg", "alarm"]]
 
 
 def ozet_tablosu(tablo: pd.DataFrame, kusur_sayisi: int = OZET_KUSUR_KALEMI) -> pd.DataFrame:
@@ -174,6 +190,49 @@ def fazla_fire_bedeli(fazla_fire_kg: float, asama: str, tablo: pd.DataFrame) -> 
     return fazla_fire_kg * satir["tl_kg"].iloc[0]
 
 
+# --- Yöntem ve varsayımlar ------------------------------------------------------------
+
+HURDA_DUYARLILIK_ORANI = 0.80   # duyarlılık: hurda değeri kütük fiyatının %80'i olsaydı
+
+
+def yontem_degerleri(bu: dict) -> dict:
+    """"Yöntem ve varsayımlar" bölümünün bu vardiyaya ait sayıları.
+
+    Hurda duyarlılığı: net malzeme = fire kg × (kütük − hurda); fark değişince değişken kayıp
+    yalnızca bu kalem üzerinden, doğrusal değişir.
+    """
+    secili, e, m = bu["secili"], bu["enerji"], bu["maliyet"]
+    kutuk_fiyati, hurda = _deger(secili, "kutuk_fiyati"), _deger(secili, "hurda_degeri")
+    fire_kg = e["yapisal_fire_kg"] + e["kusurlu_kg"]
+    fark_duyarlilik = kutuk_fiyati * (1 - HURDA_DUYARLILIK_ORANI)
+    artis = fire_kg * (fark_duyarlilik - (kutuk_fiyati - hurda))
+    return {
+        "kutuk_fiyati": kutuk_fiyati,
+        "hurda_degeri": hurda,
+        "net_tl_kg": kutuk_fiyati - hurda,
+        "net_pay": m["net_malzeme_tl"] / m["degisken_kayip_tl"],
+        "fire_kg": fire_kg,                                   # fark 1 TL/kg değişirse kayıp bu kadar TL
+        "hurda_duyarlilik_orani": HURDA_DUYARLILIK_ORANI,
+        "hurda_duyarlilik_degeri": kutuk_fiyati * HURDA_DUYARLILIK_ORANI,
+        "hurda_duyarlilik_artis": artis / m["degisken_kayip_tl"],
+        "ergitme_kaybi_orani": _deger(secili, "ergitme_kaybi_orani", "Geri ergitme"),
+        "tedarik_dogalgaz_kwh": e["tedarik_dogalgaz_kwh"],
+        "tedarik_co2_ergitme_kg": e["tedarik_co2_ergitme_kg"],
+        "tedarik_co2_metal_kaybi_kg": e["tedarik_co2_metal_kaybi_kg"],
+        "karbon_ayak_izi_kg_kg": e["karbon_ayak_izi_kg_kg"],
+        "cbam_tahmini_kg_kg": e["cbam_tahmini_kg_kg"],
+        "kapasite_kaybi_tl": m["kapasite_kaybi_tl"],
+        "kapasite_yapisal_tl": m["kapasite_yapisal_tl"],
+        "kapasite_kusurlu_tl": m["kapasite_kusurlu_tl"],
+        "elektrik_fiyati": bu["fiyat"]["elektrik"],
+        "dogalgaz_fiyati": bu["fiyat"]["dogalgaz"],
+        "elektrik_emisyon_faktoru": _deger(secili, "elektrik_emisyon_faktoru"),
+        "dogalgaz_emisyon_faktoru": _deger(secili, "dogalgaz_emisyon_faktoru"),
+        "kutuk_gomulu_emisyon": _deger(secili, "kutuk_gomulu_emisyon"),
+        "kutuk_cbam_dogrudan_emisyon": _deger(secili, "kutuk_cbam_dogrudan_emisyon"),
+    }
+
+
 # --- Enerji maliyeti: fiyat ve miktar sapması ------------------------------------------
 
 def enerji_sapmasi(bu: dict, onceki: list[dict]) -> dict | None:
@@ -193,6 +252,8 @@ def enerji_sapmasi(bu: dict, onceki: list[dict]) -> dict | None:
         q0 = sum(b["enerji"][f"bosa_{t}_kwh"] for b in onceki) / onceki_kutuk
         qs = q0 * kutuk
         tasiyicilar[t] = {
+            "ad": TASIYICILAR[t],
+            "bosa_kwh": q1, "fiyat": p1, "standart_fiyat": p0,
             "gercek_tl": q1 * p1,
             "standart_tl": qs * p0,
             "fiyat_sapmasi": (p1 - p0) * q1,
@@ -200,7 +261,7 @@ def enerji_sapmasi(bu: dict, onceki: list[dict]) -> dict | None:
             "fiyat_degisimi": p1 / p0 - 1,                       # standart fiyata göre
             "miktar_degisimi": q1 / qs - 1 if qs > 0 else None,  # kütük kg başına kWh, öncekilere göre
         }
-    toplam = {k: sum(v[k] for v in tasiyicilar.values())
+    toplam = {k: sum(v[k] for v in tasiyicilar.values())   # ad, kWh ve fiyat toplanmaz
               for k in ["gercek_tl", "standart_tl", "fiyat_sapmasi", "miktar_sapmasi"]}
     return {
         **toplam,

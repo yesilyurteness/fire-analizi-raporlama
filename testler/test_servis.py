@@ -27,6 +27,7 @@ def yazilan_kayitlar(monkeypatch, tmp_path):
     monkeypatch.setattr(servis, "vardiyalari_oku", lambda motor: None)
     monkeypatch.setattr(servis, "kusur_sebeplerini_oku", lambda motor: None)
     monkeypatch.setattr(servis, "rota_asamalari_oku", lambda motor: None)
+    monkeypatch.setattr(servis, "parametreleri_oku", lambda motor: None)
     monkeypatch.setattr(servis, "rapor_verisi_hazirla", lambda kod, *tablolar: {"durum": SAHTE_DURUM})
     # PDF'ler gerçek proje klasörüne değil, testin geçici klasörüne yazılır.
     monkeypatch.setattr(servis, "PROJE_KLASORU", tmp_path)
