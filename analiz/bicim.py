@@ -21,6 +21,11 @@ def tarih_metni(tarih) -> str:
     return f"{tarih.day} {AYLAR[tarih.month - 1]} {tarih.year}"
 
 
+def kisa_tarih(tarih) -> str:
+    """date(2026, 4, 4) → "04.04.2026" (tablolarda)."""
+    return f"{tarih.day:02d}.{tarih.month:02d}.{tarih.year}"
+
+
 def gun_ay(tarih) -> str:
     """date(2026, 3, 10) → "10 Mart"."""
     return f"{tarih.day} {AYLAR[tarih.month - 1]}"
@@ -73,12 +78,18 @@ def tl(deger: float | None, basamak: int = 0) -> str:
     return binlik(deger, basamak) + " TL"
 
 
+def isaretli_binlik(deger: float, basamak: int = 0) -> str:
+    """Birimsiz, işaretli (birim kolon başlığında): 1250 → "+1.250", −37,19 → "−37" (U+2212);
+    sıfıra yuvarlanan "0"."""
+    if round(deger, basamak) == 0:
+        return binlik(0, basamak)
+    isaret = "+" if deger > 0 else "−"
+    return isaret + binlik(abs(deger), basamak)
+
+
 def isaretli_tl(deger: float, basamak: int = 0) -> str:
     """37,19 → "+37 TL", −1250 → "−1.250 TL" (eksi işareti U+2212); sıfıra yuvarlanan "0 TL"."""
-    if round(deger, basamak) == 0:
-        return tl(0, basamak)
-    isaret = "+" if deger > 0 else "−"
-    return isaret + tl(abs(deger), basamak)
+    return isaretli_binlik(deger, basamak) + " TL"
 
 
 def isaretli_yuzde(oran: float, basamak: int = 1) -> str:

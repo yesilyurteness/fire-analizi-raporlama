@@ -80,20 +80,20 @@ def _co2_kg(b: dict) -> float:
 
 # --- Kutular --------------------------------------------------------------------------
 
-def _kutu(etiket, alt_etiket, tur, deger, olcu, ortalama, iyi_yon, birim, olcu_basamak,
+def _kutu(etiket, tur, deger, olcu, ortalama, iyi_yon, birim, olcu_basamak,
           karsilastirma=False, not_=None, basamak=0):
-    """Bir bedel kutusu.
+    """Bir bedel kutusu: etiket, büyük sayı ve tek satırlık alt satır ("▲ %8,7 · ort. 5,54 TL/kg").
 
     deger: kutudaki büyük sayı (tur: "tl", "co2" ya da "kg_kg"; basamak ondalık).
-    olcu: karşılaştırılan değer (kütük kg başına ya da değerin kendisi), birimi `birim`.
-    alt_etiket: etiketin altındaki kısa satır (okun neyi karşılaştırdığı ya da göstergenin niteliği).
-    karsilastirma: ok kütük kg başına değeri karşılaştırıyorsa True (kutuda "bu vardiya" satırı).
-    not_: kutunun en altındaki uzun not.
+    olcu: karşılaştırılan değer (kütük kg başına ya da değerin kendisi), birimi `birim`;
+    alt satırdaki ortalama bu birimle yazılır (TL/kg, kg/kg ifadesi kg başına olduğunu söyler).
+    karsilastirma: ok kütük kg başına değeri karşılaştırıyorsa True.
+    not_: alt satırın altındaki kısa not (kapasite: "teorik üst sınır", CBAM: birim).
     """
     fark = None if ortalama is None or ortalama == 0 else olcu / ortalama - 1
     yon = yon_belirle(fark, ESIT_ESIGI_GORELI)
     return {
-        "etiket": etiket, "alt_etiket": alt_etiket, "tur": tur, "deger": deger, "basamak": basamak,
+        "etiket": etiket, "tur": tur, "deger": deger, "basamak": basamak,
         "karsilastirma": karsilastirma, "not": not_,
         "olcu": olcu, "ortalama": ortalama, "fark": fark, "birim": birim, "olcu_basamak": olcu_basamak,
         "yon": yon, "ok_rengi": ok_rengi(yon, iyi_yon),
@@ -116,26 +116,24 @@ def bedel_kutularini_hazirla(bu: dict, onceki: list[dict]) -> list[dict]:
 
     kapasite = bu["maliyet"]["kapasite_kaybi_tl"]
     cbam = bu["enerji"]["cbam_tahmini_kg_kg"]
-    kutuk_basina = "ok: kütük kg başına"
 
-    # Kutular dar: etiket ve altındaki satır tek satıra sığacak kadar kısa; uzun not en altta.
+    # Kutular dar (≈ 31 mm): alt satır ve not tek satıra sığacak kadar kısa.
+    # "Değişken kayıp ve kapasite kaybı toplanmaz", "CO2: tesis içi" kutuların altındaki satırda.
     kutular = [
-        _kutu("Değişken kayıp", kutuk_basina, "tl", _degisken_tl(bu), kg_basina(_degisken_tl, bu),
+        _kutu("Değişken kayıp", "tl", _degisken_tl(bu), kg_basina(_degisken_tl, bu),
               ort_kg_basina(_degisken_tl), "asagi", "TL/kg", 2, karsilastirma=True),
-        _kutu("Boşa giden enerji", kutuk_basina, "tl", _enerji_tl(bu), kg_basina(_enerji_tl, bu),
+        _kutu("Boşa giden enerji", "tl", _enerji_tl(bu), kg_basina(_enerji_tl, bu),
               ort_kg_basina(_enerji_tl), "asagi", "TL/kg", 3, karsilastirma=True),
-        _kutu("Kapasite kaybı", "fırsat maliyeti", "tl", kapasite, kapasite,
+        _kutu("Kapasite kaybı", "tl", kapasite, kapasite,
               (sum(b["maliyet"]["kapasite_kaybi_tl"] for b in onceki) / len(onceki)) if onceki else None,
               "asagi", "TL", 0, not_="teorik üst sınır"),
-        # Tesis içi (tedarik zinciri hariç): satırın altındaki notta yazılır.
-        _kutu("Boşa giden CO2", kutuk_basina, "co2", _co2_kg(bu), kg_basina(_co2_kg, bu),
+        _kutu("Boşa giden CO2", "co2", _co2_kg(bu), kg_basina(_co2_kg, bu),
               ort_kg_basina(_co2_kg), "asagi", "kg/kg", 3, karsilastirma=True),
         # CBAM ortalaması sağlam ürünle ağırlıklı: Σ (gösterge × sağlam) ÷ Σ sağlam.
-        # Ad iki satırda: "CBAM gömülü emisyon" + "tahmini".
-        _kutu("CBAM gömülü emisyon", "tahmini", "kg_kg", cbam, cbam,
+        _kutu("CBAM gömülü emisyon", "kg_kg", cbam, cbam,
               (sum(b["enerji"]["cbam_tahmini_kg_kg"] * b["enerji"]["saglam_kg"] for b in onceki)
                / sum(b["enerji"]["saglam_kg"] for b in onceki)) if onceki else None,
-              "asagi", "", 2, not_="kg CO2-eşd./kg sağlam ürün", basamak=2),
+              "asagi", "", 2, not_="tahmini · kg CO2-eşd./kg", basamak=2),
     ]
     return kutular
 
@@ -233,6 +231,81 @@ def yontem_degerleri(bu: dict) -> dict:
         "kutuk_gomulu_emisyon": _deger(secili, "kutuk_gomulu_emisyon"),
         "kutuk_cbam_dogrudan_emisyon": _deger(secili, "kutuk_cbam_dogrudan_emisyon"),
     }
+
+
+def ek_gostergeler(y: dict) -> list[dict]:
+    """3. sayfadaki "Ek göstergeler" tablosu: değişken kayba girmeyen göstergeler (yontem_degerleri)."""
+    return [
+        {"gosterge": "Kapasite kaybı – yapısal fire", "deger": y["kapasite_yapisal_tl"], "basamak": 0, "birim": "TL"},
+        {"gosterge": "Kapasite kaybı – kusurlu fire", "deger": y["kapasite_kusurlu_tl"], "basamak": 0, "birim": "TL"},
+        {"gosterge": "Tedarik zinciri – geri ergitme doğalgazı", "deger": y["tedarik_dogalgaz_kwh"],
+         "basamak": 0, "birim": "kWh"},
+        {"gosterge": "Tedarik zinciri – geri ergitme CO2'si", "deger": y["tedarik_co2_ergitme_kg"],
+         "basamak": 0, "birim": "kg CO2"},
+        {"gosterge": "Tedarik zinciri – metal kaybı CO2'si", "deger": y["tedarik_co2_metal_kaybi_kg"],
+         "basamak": 0, "birim": "kg CO2-eşd."},
+        {"gosterge": "Ürün karbon ayak izi (beşikten kapıya)", "deger": y["karbon_ayak_izi_kg_kg"],
+         "basamak": 2, "birim": "kg CO2-eşd./kg sağlam ürün"},
+        {"gosterge": "CBAM gömülü emisyon tahmini", "deger": y["cbam_tahmini_kg_kg"],
+         "basamak": 2, "birim": "kg CO2-eşd./kg sağlam ürün"},
+    ]
+
+
+# --- Raporda gösterilen parametreler ----------------------------------------------------
+
+# (ad, aşama, rapordaki ad, ondalık basamak, kısa kaynak). Değer, birim ve geçerlilik
+# başlangıcı parametre tablosundan okunur; burada yalnızca gösterim bilgisi durur. Kısa kaynak,
+# tablodaki kaynak metninin özeti (tam metin ve bağlantılar parametre tablosunda).
+RAPOR_PARAMETRELERI = [
+    ("elektrik_fiyati", "Tesis geneli", "Elektrik fiyatı", 3, "Varsayım (tarife doğrulanamadı)"),
+    ("dogalgaz_fiyati", "Tesis geneli", "Doğalgaz fiyatı", 3, "Varsayım (tarife doğrulanamadı)"),
+    ("kutuk_fiyati", "Tesis geneli", "Kütük fiyatı", 0, "Varsayım (LME + kütük primi)"),
+    ("hurda_degeri", "Tesis geneli", "Hurda değeri", 0, "Varsayım (kütük fiyatının ~%85'i)"),
+    ("elektrik_emisyon_faktoru", "Tesis geneli", "Elektrik emisyon faktörü", 3,
+     "ETKB 2022, tüketim noktası"),
+    ("dogalgaz_emisyon_faktoru", "Tesis geneli", "Doğalgaz emisyon faktörü", 3,
+     "IPCC 2006, Cilt 2, Tablo 2.3"),
+    ("kutuk_gomulu_emisyon", "Tesis geneli", "Kütük karbon ayak izi", 1,
+     "IAI, birincil alüminyum 2023"),
+    ("kutuk_cbam_dogrudan_emisyon", "Tesis geneli", "CBAM kütük doğrudan emisyonu", 3,
+     "(AB) 2025/2621 Ek I; Türkiye, KN 7601"),
+    ("ergitme_kaybi_orani", "Geri ergitme", "Ergitme kaybı oranı", 1,
+     "Varsayım (boyalı hurdada temkinli)"),
+]
+FIYATLAR = ("elektrik_fiyati", "dogalgaz_fiyati")
+# Oran (0–1) olarak tutulan, raporda yüzde gösterilen parametreler: 0,02 → "%2,0", birim "–".
+YUZDE_GOSTERILENLER = ("ergitme_kaybi_orani",)
+# Yıllık standart fiyattan sonra başlayan fiyat dönemi: taban fiyat × resmi zam oranı (002).
+ZAM_KAYNAGI = "Önceki fiyat × EPDK zam oranı"
+
+
+def rapor_parametreleri(parametreler: pd.DataFrame, tarih) -> list[dict]:
+    """"Kaynaklar" tablosu: bu vardiyanın tarihinde geçerli parametreler.
+
+    Enerji fiyatları yıllık standart fiyattan (1 Ocak'ta geçerli) farklıysa ikisi ayrı satırda;
+    aynıysa tek satır ("= yıllık standart").
+    """
+    secili = gecerli_parametreler(parametreler, tarih, satirlar=True)
+    standart = gecerli_parametreler(parametreler, date(tarih.year, 1, 1), satirlar=True)
+
+    def satir(p, ad, kaynak, basamak, yuzde=False):
+        return {"ad": ad, "deger": p["deger"], "basamak": basamak, "yuzde": yuzde,
+                "birim": "–" if yuzde else p["birim"],
+                "baslangic": p["gecerlilik_baslangic"], "kaynak": kaynak}
+
+    satirlar = []
+    for anahtar, asama, ad, basamak, kaynak in RAPOR_PARAMETRELERI:
+        p = secili.loc[(anahtar, asama)]
+        if anahtar not in FIYATLAR:
+            satirlar.append(satir(p, ad, kaynak, basamak, anahtar in YUZDE_GOSTERILENLER))
+            continue
+        s = standart.loc[(anahtar, asama)]
+        if p["gecerlilik_baslangic"] == s["gecerlilik_baslangic"]:
+            satirlar.append(satir(p, f"{ad} (= yıllık standart)", kaynak, basamak))
+        else:
+            satirlar.append(satir(p, ad, ZAM_KAYNAGI, basamak))
+            satirlar.append(satir(s, f"{ad} – yıllık standart", kaynak, basamak))
+    return satirlar
 
 
 # --- Enerji maliyeti: fiyat ve miktar sapması ------------------------------------------

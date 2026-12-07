@@ -8,9 +8,11 @@ yalnızca pandas ile süzülür. Her vardiya kendi tarihindeki değerleri kullan
 import pandas as pd
 
 
-def gecerli_parametreler(parametreler: pd.DataFrame, tarih) -> pd.Series:
+def gecerli_parametreler(parametreler: pd.DataFrame, tarih, satirlar: bool = False):
     """tarih'te geçerli parametre değerleri; index (ad, asama), değerler float.
 
+    satirlar=True ise değer serisi yerine geçerli satırların bütün kolonları (birim, kaynak,
+    gecerlilik_baslangic …) döner; rapordaki parametre tablosu için.
     parametreler: ad, asama, deger, gecerlilik_baslangic, gecerlilik_bitis kolonları.
     Geçerlilik yarı açıktır: başlangıç ≤ tarih < bitiş; bitiş boşsa hâlâ geçerli.
     Aynı (ad, aşama) için birden fazla geçerli satır varsa hata verir. Veritabanındaki
@@ -26,4 +28,5 @@ def gecerli_parametreler(parametreler: pd.DataFrame, tarih) -> pd.Series:
         ciftler = sorted(set(zip(tekrar["ad"], tekrar["asama"])))
         raise ValueError(f"{tarih:%Y-%m-%d} için birden fazla geçerli değer: {ciftler}")
     # Veritabanından numeric kolon Decimal olarak gelir; hesaplar float ile yapılır.
-    return gecerli.set_index(["ad", "asama"])["deger"].astype(float)
+    gecerli = gecerli.assign(deger=gecerli["deger"].astype(float)).set_index(["ad", "asama"])
+    return gecerli if satirlar else gecerli["deger"]

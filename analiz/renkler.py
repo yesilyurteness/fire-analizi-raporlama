@@ -8,6 +8,7 @@ RENKLER = {
     "metin": "#1F2937",
     "ana_veri": "#334155",      # kontrol grafiği çizgisi
     "yardimci": "#9CA3AF",      # merkez çizgi, eksenler, gri oklar
+    "dipnot": "#6B7280",        # tablo dipnotları: gri, 7 pt'de okunur (beyaz zeminde kontrast ≈ 4,8)
     "bant": "#E5E7EB",          # kontrol bandı dolgusu
     "cerceve": "#D1D5DB",       # bölüm çerçeveleri: bant renginin bir ton koyusu
     "vurgu": "#0E7490",         # bu vardiyanın halkası

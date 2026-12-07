@@ -12,7 +12,7 @@ import pytest
 
 from analiz.bedel_verisi import (
     bedel_kutularini_hazirla, enerji_sapmasi, fazla_fire_bedeli, kalem_tablosu, ozet_tablosu,
-    vardiya_bedelleri,
+    rapor_parametreleri, vardiya_bedelleri,
 )
 from testler.test_kutle_akisi import ORNEK_ROTALAR, ORNEK_SEBEPLER, ornek
 from testler.test_parametreler import migrasyon_parametreleri
@@ -112,14 +112,14 @@ def test_kutular_hacimden_bagimsiz_karsilastirir():
     assert degisken["deger"] == 20000                          # büyük sayı: toplam TL
     assert degisken["ortalama"] == pytest.approx(5)            # 20000 TL ÷ 4000 kg
     assert degisken["yon"] == "≈" and degisken["ok_rengi"] == "yardimci"
-    assert degisken["karsilastirma"] and degisken["alt_etiket"] == "ok: kütük kg başına"
+    assert degisken["karsilastirma"] and degisken["birim"] == "TL/kg"
     enerji = k["Boşa giden enerji"]                            # 0,55 / 0,50 → %+10
     assert enerji["fark"] == pytest.approx(0.10)
     assert (enerji["yon"], enerji["ok_rengi"]) == ("▲", "kritik")
     # Kapasite kaybı doğrudan TL: ort. 60000 → %+10
     kapasite = k["Kapasite kaybı"]
     assert kapasite["fark"] == pytest.approx(0.10) and not kapasite["karsilastirma"]
-    assert kapasite["alt_etiket"] == "fırsat maliyeti" and kapasite["not"] == "teorik üst sınır"
+    assert kapasite["not"] == "teorik üst sınır"
     assert k["Boşa giden CO2"]["yon"] == "≈"
     # CBAM sağlam ürünle ağırlıklı: (2 × 800 + 3 × 2400) / 3200 = 2,75
     assert k["CBAM gömülü emisyon"]["ortalama"] == pytest.approx(2.75)
@@ -183,3 +183,31 @@ def test_butun_donemde_sapma_ayrismasi_tutarli():
             assert s["fiyat_sapmasi"] == pytest.approx(0)
         else:
             assert s["fiyat_sapmasi"] > 0
+
+
+# --- Raporda gösterilen parametreler (4. sayfa) --------------------------------------------
+
+def test_rapor_parametreleri_vardiya_tarihine_gore():
+    once = {s["ad"]: s for s in rapor_parametreleri(PARAMETRELER, date(2026, 3, 11))}
+    sonra = {s["ad"]: s for s in rapor_parametreleri(PARAMETRELER, date(2026, 4, 7))}
+
+    # 11 Mart: fiyat yıllık standart fiyatla aynı, tek satır.
+    assert once["Elektrik fiyatı (= yıllık standart)"]["deger"] == 4.0
+    assert once["Doğalgaz fiyatı (= yıllık standart)"]["deger"] == 1.7
+    assert "Elektrik fiyatı" not in once
+    # 7 Nisan (4 Nisan zammından sonra): güncel fiyat ve yıllık standart ayrı satırlarda.
+    assert sonra["Elektrik fiyatı"]["deger"] == 4.232
+    assert sonra["Elektrik fiyatı"]["baslangic"] == date(2026, 4, 4)
+    assert sonra["Elektrik fiyatı – yıllık standart"]["deger"] == 4.0
+    assert sonra["Elektrik fiyatı – yıllık standart"]["baslangic"] == date(2026, 1, 1)
+    assert sonra["Doğalgaz fiyatı"]["deger"] == 2.016
+    # Değer ve birim parametre tablosundan (migration'lardan okunur, elle yazılmaz).
+    assert sonra["Elektrik emisyon faktörü"]["deger"] == 0.478
+    assert sonra["Elektrik emisyon faktörü"]["birim"] == "kg CO2-eşd./kWh"
+    assert sonra["CBAM kütük doğrudan emisyonu"]["deger"] == 1.7
+    # Oran yüzde olarak gösterilir (şablonda "%2,0"), birim sütunu "–".
+    assert sonra["Ergitme kaybı oranı"]["deger"] == 0.02
+    assert sonra["Ergitme kaybı oranı"]["yuzde"] is True
+    assert sonra["Ergitme kaybı oranı"]["birim"] == "–"
+    assert sonra["Kütük fiyatı"]["yuzde"] is False
+    assert len(once) == 9 and len(sonra) == 11

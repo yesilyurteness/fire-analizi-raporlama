@@ -1,7 +1,9 @@
-"""Vardiya raporu (en fazla 3 sayfa): HTML (Jinja2) ve PDF (WeasyPrint).
+"""Vardiya raporu (3 sayfa): HTML (Jinja2) ve PDF (WeasyPrint).
 
-Okuma derinliği: 1. sayfa yönetici özeti (durum, kutular, alarmlar, kaybın bedeli özeti);
-2. sayfa ve sonrası ayrıntı (kontrol grafikleri, TL Pareto tablosu, enerji sapması, yöntem).
+Okuma derinliği, sabit sayfa düzeni:
+1. "Vardiya özeti": durum, kutular, alarmlar, kaybın bedeli özeti, yönetici değerlendirmesi.
+2. "Sapma analizi": kontrol grafikleri (toplam ve en fazla 2 sebep).
+3. "Maliyet ayrıntısı ve yöntem": TL Pareto tablosu, enerji sapması, yöntem ve varsayımlar.
 
 Akış: rapor_verisi (hesaplar) → grafikler (PNG) → HTML şablonu → PDF.
 
@@ -32,8 +34,8 @@ def html_olustur(veri: dict) -> str:
     ortam = Environment(loader=FileSystemLoader(SABLON_KLASORU), autoescape=True)
     ortam.filters.update({
         "yuzde": bicim.yuzde, "degisim": bicim.degisim, "puan": bicim.puan, "kg": bicim.kg, "isaretli_kg": bicim.isaretli_kg,
-        "tl": bicim.tl, "isaretli_tl": bicim.isaretli_tl, "isaretli_yuzde": bicim.isaretli_yuzde,
-        "binlik": bicim.binlik, "sayi": bicim.sayi,
+        "tl": bicim.tl, "isaretli_tl": bicim.isaretli_tl, "isaretli_binlik": bicim.isaretli_binlik, "isaretli_yuzde": bicim.isaretli_yuzde,
+        "binlik": bicim.binlik, "sayi": bicim.sayi, "kisa_tarih": bicim.kisa_tarih,
     })
     sablon = ortam.get_template("vardiya_raporu.html")
 

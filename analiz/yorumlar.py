@@ -24,12 +24,12 @@ def alarm_ozeti(yeterli_gecmis: bool, toplam_sinir_disi: bool, sebep_alarm_sayis
     if not yeterli_gecmis:
         return "yeterli geçmiş yok"
     if toplam_sinir_disi and sebep_alarm_sayisi:
-        return f"toplam fire + {sebep_alarm_sayisi} sebep kontrol dışı"
+        return f"toplam + {sebep_alarm_sayisi} sebep kontrol dışı"
     if toplam_sinir_disi:
-        return "toplam fire kontrol dışı"
+        return "toplam oran kontrol dışı"
     if sebep_alarm_sayisi:
-        return f"{sebep_alarm_sayisi} fire sebebi kontrol dışı"
-    return "kontrol dışı gösterge yok"
+        return f"{sebep_alarm_sayisi} sebep kontrol dışı"
+    return "kontrol dışı sebep yok"
 
 
 def sinirsiz_toplam_yorumu(vardiya_sayisi: int, en_az_gecmis: int) -> str:
@@ -69,13 +69,17 @@ def toplam_yorumu(tablo: pd.DataFrame) -> str:
                             f"{puan(a - b, 2)} {yon}.")
 
     if son["sinir_disi"]:
-        cumleler.append("Değişimin hangi aşamadan geldiği için sebep tablosu ve kaybın bedeli "
-                        "tablosu birlikte değerlendirilmelidir.")
+        cumleler.append(TOPLAM_EYLEM_CUMLESI)  # yönetici değerlendirmesi de bu cümleyi seçer
     return " ".join(cumleler)
 
 
 def sebep_yorumu(tablo: pd.DataFrame, asama: str) -> str:
-    """Alarm veren bir sebebin grafiğinin yorumu.
+    """Alarm veren bir sebebin grafiğinin yorumu (sebep_yorumu_cumleleri birleştirilmiş)."""
+    return " ".join(sebep_yorumu_cumleleri(tablo, asama))
+
+
+def sebep_yorumu_cumleleri(tablo: pd.DataFrame, asama: str) -> list[str]:
+    """Alarm veren bir sebebin grafiğinin yorumu, cümle cümle.
 
     tablo: o sebebin grafikte gösterilen, zaman sırasındaki son vardiyaları (son satır
     raporlanan vardiya); tarih, vardiya_tipi, sinir_disi, kusurlu_kg, payda_kg,
@@ -132,7 +136,46 @@ def sebep_yorumu(tablo: pd.DataFrame, asama: str) -> str:
         cumleler.append("Oran olağan dışı düşük; incelenmesi önerilir.")
     elif alarm_sayisi >= 2:
         cumleler.append(f"{asama} aşamasında kök neden analizi önerilir.")
-    return " ".join(cumleler)
+    return cumleler
+
+
+TOPLAM_EYLEM_CUMLESI = ("Değişimin hangi aşamadan geldiği için sebep tablosu ve kaybın bedeli "
+                        "tablosu birlikte değerlendirilmelidir.")
+ALARM_YOK_CUMLESI = "Kontrol dışı sebep yok."
+GECMIS_YOK_CUMLESI = "Kontrol sınırları için yeterli geçmiş yok."
+
+
+def oncelikli_alarmlar(alarmlar: list[dict]) -> list[dict]:
+    """Alarmların öncelik sırası: önce üst sınır aşımları, kendi içinde gelen sıra korunur
+    (rapor_verisi alarmları fazla fireye göre büyükten küçüğe dizer). Yönetici
+    değerlendirmesinin (a) cümlesi ve 2. sayfadaki sebep grafiği aynı sebebi gösterir."""
+    return sorted(alarmlar, key=lambda a: a["yon"] != "ust")   # sorted kararlı
+
+
+def eylem_cumlesi(yeterli_gecmis: bool, toplam_sinir_disi: bool, alarmlar: list[dict]) -> str:
+    """Yönetici değerlendirmesinin ilk cümlesi: alarm ve önerilen eylem.
+
+    Yeni metin üretmez, var olan yorum cümlelerinden seçer:
+    - Sebep alarmı varsa (üst sınır aşımı önce): sebebin öneri cümlesi (son cümlesi,
+      "… önerilir."); öneri yoksa (ilk ya da 2. alarm) "… izlenmeli" diyen ilk cümlesi.
+      Önünde "Aşama – sebep:" etiketi; cümle aşama adını zaten içeriyorsa etiketsiz.
+    - Yalnızca toplam oran kontrol dışıysa: toplam yorumunun eylem cümlesi.
+    - Alarm yoksa: "Kontrol dışı sebep yok."
+    alarmlar: asama, sebep_adi, yon, yorum_cumleleri.
+    """
+    if not yeterli_gecmis:
+        return GECMIS_YOK_CUMLESI
+    if alarmlar:
+        a = oncelikli_alarmlar(alarmlar)[0]
+        cumleler = a["yorum_cumleleri"]
+        oneri = cumleler[-1] if cumleler[-1].endswith("önerilir.") else cumleler[0]
+        # Öneri aşamanın adını zaten içeriyorsa ("Toz boya aşamasında …") etiket tekrar olur.
+        if a["asama"] in oneri:
+            return oneri
+        return f"{a['asama']} – {a['sebep_adi']}: {oneri}"
+    if toplam_sinir_disi:
+        return TOPLAM_EYLEM_CUMLESI
+    return ALARM_YOK_CUMLESI
 
 
 def enerji_sapmasi_yorumu(sapma: dict | None) -> str:
@@ -181,35 +224,38 @@ def enerji_sapmasi_yorumu(sapma: dict | None) -> str:
 
 
 def kayip_bedeli_yorumu(tablo: pd.DataFrame, ayrinti: bool = True) -> str:
-    """"Kaybın bedeli" tablosunun yorumu (bedel_verisi.kalem_tablosu, TL'ye göre sıralı).
+    """"Kaybın bedeli" tablosunun yorumu (kayip_bedeli_cumleleri birleştirilmiş)."""
+    return " ".join(kayip_bedeli_cumleleri(tablo, ayrinti))
 
-    1. sayfada (ayrinti=False): yapısal firenin payı ve en büyük kusur kalemi.
-    Ayrıntıda ayrıca (v1'deki Pareto yorumunun TL karşılığı) kusurlu firenin değişken
-    kaybında ilk 3 aşamanın payı ve kg başına en pahalı kusur kalemi.
+
+def kayip_bedeli_cumleleri(tablo: pd.DataFrame, ayrinti: bool = True) -> list[str]:
+    """"Kaybın bedeli" tablosunun yorumu, cümle cümle (bedel_verisi.kalem_tablosu, TL'ye göre sıralı).
+
+    1. sayfada (ayrinti=False, yönetici değerlendirmesi): yapısal firenin payı ve en büyük
+    kusur kalemi. Ayrıntıda (3. sayfa) yalnızca 1. sayfada olmayan bilgi: kusurlu firenin
+    değişken kaybında ilk 3 aşamanın payı (v1'deki Pareto yorumunun TL karşılığı) ve kg başına
+    en pahalı kusur kalemi. Kalemin alarmlı olduğu tabloda "(alarm)" ile görünür.
     """
     yapisal = tablo[tablo["tur"] == "yapisal"].iloc[0]
     kusur = tablo[tablo["tur"] == "kusur"]
-    cumleler = [f"Değişken kaybın yapısal fireden gelen payı {yuzde(yapisal['pay'], 1)} "
-                f"({tl(yapisal['degisken_tl'])}); kontrol grafikleri yalnızca kusurlu fireyi izler."]
-    if kusur.empty:
-        return " ".join(cumleler)
+    if not ayrinti:
+        cumleler = [f"Değişken kaybın yapısal fireden gelen payı {yuzde(yapisal['pay'], 1)} "
+                    f"({tl(yapisal['degisken_tl'])}); kontrol grafikleri yalnızca kusurlu fireyi izler."]
+        if not kusur.empty:
+            buyuk = kusur.iloc[0]   # tablo değişken kayba göre sıralı
+            cumleler.append(f"Kusur kalemleri içinde en büyüğü {buyuk['kalem']} "
+                            f"({tl(buyuk['degisken_tl'])}, {yuzde(buyuk['pay'], 1)}).")
+        return cumleler
 
-    buyuk = kusur.iloc[0]   # tablo değişken kayba göre sıralı
-    pahali = kusur.loc[kusur["tl_kg"].idxmax()]
-    ayni = ayrinti and pahali["kalem"] == buyuk["kalem"]
-    ek = "; bu aşamada kontrol dışı sebep var" if buyuk["alarm"] else ""
-    tl_kg = (f"; {sayi(buyuk['tl_kg'], 2)} TL/kg; yapısal fire {sayi(yapisal['tl_kg'], 2)} TL/kg"
-             if ayni else "")
-    unvan = "en büyüğü ve kg başına en pahalısı" if ayni else "en büyüğü"
-    cumleler.append(f"Kusur kalemleri içinde {unvan} {buyuk['kalem']} "
-                    f"({tl(buyuk['degisken_tl'])}, {yuzde(buyuk['pay'], 1)}{tl_kg}){ek}.")
+    cumleler = []
     # İlk 3 aşamanın payı; 3 ya da daha az kalemde hep %100 olacağı için yazılmaz.
-    if ayrinti and len(kusur) > 3:
+    if len(kusur) > 3:
         kusur_tl = kusur["degisken_tl"].sum()
         adlar = ", ".join(kusur["kalem"].head(3))
         cumleler.append(f"Kusurlu firenin değişken kaybında ({tl(kusur_tl)}) ilk 3 aşamanın "
                         f"({adlar}) payı {yuzde(kusur['degisken_tl'].head(3).sum() / kusur_tl, 1)}.")
-    if ayrinti and not ayni:
+    if not kusur.empty:
+        pahali = kusur.loc[kusur["tl_kg"].idxmax()]
         cumleler.append(f"Kg başına en pahalı fire {pahali['kalem']} ({sayi(pahali['tl_kg'], 2)} TL/kg; "
                         f"yapısal fire {sayi(yapisal['tl_kg'], 2)} TL/kg).")
-    return " ".join(cumleler)
+    return cumleler

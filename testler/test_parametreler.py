@@ -12,21 +12,25 @@ from testler.test_veri_uretici import KUSUR_SEBEPLERI, VERITABANI
 
 
 def migrasyon_parametreleri() -> pd.DataFrame:
-    """Bütün migration'lardaki parametre satırlarını (ad, aşama, değer, geçerlilik) okur.
+    """Bütün migration'lardaki parametre satırlarını (ad, aşama, değer, birim, kaynak, geçerlilik)
+    okur.
 
     Değerler elle kopyalanmaz: testler 002, 006 ... dosyalarındaki gerçek sayıları kullanır.
     """
-    satir = re.compile(r"^\('([a-z_]+)', '([^']+)', ([\d.]+),.*?'(\d{4}-\d\d-\d\d)', "
-                       r"(null|'\d{4}-\d\d-\d\d')\)", re.S | re.M)
+    sql_metni = r"'((?:[^']|'')*)'"    # SQL metni; içindeki tek tırnak '' olarak yazılır
+    satir = re.compile(rf"^\('([a-z_]+)', '([^']+)', ([\d.]+), {sql_metni},\s*{sql_metni},\s*{sql_metni},\s*"
+                       r"'(\d{4}-\d\d-\d\d)', (null|'\d{4}-\d\d-\d\d')\)", re.M)
     kayitlar = []
     for dosya in sorted((VERITABANI / "migrasyonlar").glob("*.sql")):
         metin = dosya.read_text(encoding="utf-8")
         if "insert into parametreler" not in metin:
             continue
-        for ad, asama, deger, bas, bit in satir.findall(metin):
+        for ad, asama, deger, birim, _aciklama, kaynak, bas, bit in satir.findall(metin):
             kayitlar.append((ad, asama, Decimal(deger), date.fromisoformat(bas),
-                             None if bit == "null" else date.fromisoformat(bit.strip("'"))))
-    return tablo(kayitlar)
+                             None if bit == "null" else date.fromisoformat(bit.strip("'")),
+                             birim.replace("''", "'"), kaynak.replace("''", "'")))
+    return pd.DataFrame(kayitlar, columns=["ad", "asama", "deger", "gecerlilik_baslangic",
+                                           "gecerlilik_bitis", "birim", "kaynak"])
 
 
 def tablo(satirlar):

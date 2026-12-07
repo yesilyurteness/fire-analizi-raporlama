@@ -51,7 +51,8 @@ def rota_asamalari_oku(motor: Engine) -> pd.DataFrame:
 def parametreleri_oku(motor: Engine) -> pd.DataFrame:
     """Bütün parametre satırlarını geçerlilik dönemleriyle okur (seçim: analiz.parametreler)."""
     return pd.read_sql(
-        "select ad, asama, deger, birim, gecerlilik_baslangic, gecerlilik_bitis from parametreler",
+        "select ad, asama, deger, birim, kaynak, gecerlilik_baslangic, gecerlilik_bitis"
+        " from parametreler",
         motor,
     )
 

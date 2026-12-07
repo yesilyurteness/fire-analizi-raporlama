@@ -127,7 +127,8 @@ def test_gelecek_veri_kullanilmaz():
     assert tablo["vardiya_kodu"].iloc[-1] == kodlar[20]
     assert veri["alarm_sayisi"] == 0
     assert veri["durum"]["seviye"] == "iyi"
-    assert veri["alarm_ozeti"] == "kontrol dışı gösterge yok"
+    assert veri["alarm_ozeti"] == "kontrol dışı sebep yok"
+    assert veri["yonetici_degerlendirmesi"][0] == "Kontrol dışı sebep yok."
 
 
 def test_sicrama_alarm_ve_fazla_fire():
@@ -137,13 +138,22 @@ def test_sicrama_alarm_ve_fazla_fire():
     assert veri["toplam_sinir_disi"] is True        # 80 + 24 = 104 kg toplamda da dışarıda
     assert veri["alarm_sayisi"] == 2
     assert veri["durum"]["seviye"] == "kritik"
-    assert veri["alarm_ozeti"] == "toplam fire + 1 sebep kontrol dışı"
+    assert veri["alarm_ozeti"] == "toplam + 1 sebep kontrol dışı"
     # Merkez çizgi = Σ kusurlu / Σ n = 750 / (22 · 850) → beklenen = 850 · merkez = 750 / 22
     assert veri["alarmlar"][0]["fazla_fire_kg"] == pytest.approx(80 - 750 / 22)   # ≈ 45,9 kg
     # Yorumlar rapora bağlı: toplam grafiğin ve sebep grafiğinin altında.
     assert veri["toplam_yorumu"].startswith("Bu vardiyanın kusur fire oranı (%12,24) üst sınırın")
     assert veri["alarmlar"][0]["yorum"].startswith(
         "Bu vardiyada sınır dışı, aşamanın çalıştığı son 10 vardiyadaki ilk alarm")
+    # Yönetici değerlendirmesi: (a) alarm ve eylem, (b) yapısal fire payı, (c) en büyük kusur kalemi;
+    # var olan cümlelerden seçilir.
+    degerlendirme = veri["yonetici_degerlendirmesi"]
+    assert len(degerlendirme) == 3
+    assert degerlendirme[0] == ("Toz boya – kabarcık: Bu vardiyada sınır dışı, aşamanın çalıştığı "
+                                "son 10 vardiyadaki ilk alarm; tekrar edip etmediği izlenmeli.")
+    assert degerlendirme[1].startswith("Değişken kaybın yapısal fireden gelen payı")
+    assert degerlendirme[2].startswith("Kusur kalemleri içinde en büyüğü")
+    assert "Değişken kaybın yapısal fireden" not in veri["kayip_yorumu"]
 
 
 def test_son_10_vardiyadaki_alarm_sayisi():
@@ -155,13 +165,17 @@ def test_son_10_vardiyadaki_alarm_sayisi():
         "kabarcık kontrol dışı, bu aşamanın çalıştığı son 10 vardiyada 2. kez.")
 
 
-def test_en_fazla_iki_sebep_grafigi():
+def test_en_fazla_bir_sebep_grafigi_degerlendirmedeki_sebep():
     veri = rapor(21, {1: SICRAMALI, 2: DUZENLI, 3: SICRAMALI, 4: SICRAMALI, 5: SICRAMALI})
 
     assert len(veri["alarmlar"]) == 4
-    assert len(veri["sebep_grafikleri"]) == 2
-    assert veri["grafiksiz_alarm_sayisi"] == 2
-    assert veri["alarm_ozeti"] == "toplam fire + 4 sebep kontrol dışı"
+    assert len(veri["sebep_grafikleri"]) == 1
+    assert veri["grafiksiz_alarm_sayisi"] == 3
+    # Grafiği çizilen sebep, yönetici değerlendirmesinin (a) cümlesindeki sebep.
+    a = veri["sebep_grafikleri"][0]
+    eylem = veri["yonetici_degerlendirmesi"][0]
+    assert eylem.startswith(f"{a['asama']} – {a['sebep_adi']}:") or eylem in a["yorum_cumleleri"]
+    assert veri["alarm_ozeti"] == "toplam + 4 sebep kontrol dışı"
 
 
 # --- Rotalar: aşamanın çalışmadığı vardiyalar ---------------------------------------

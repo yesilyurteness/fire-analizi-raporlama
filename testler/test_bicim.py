@@ -1,6 +1,10 @@
 """analiz.bicim modülünün testleri."""
 
-from analiz.bicim import binlik, degisim, isaretli_tl, isaretli_yuzde, puan, tl
+from datetime import date
+
+from analiz.bicim import (
+    binlik, degisim, isaretli_binlik, isaretli_tl, isaretli_yuzde, kisa_tarih, puan, tl,
+)
 
 
 def test_degisim_isaretsiz():
@@ -27,7 +31,19 @@ def test_tl_ve_binlik():
     assert isaretli_tl(-0.3) == "0 TL"
 
 
+def test_isaretli_binlik_birimsiz():
+    # Birim kolon başlığında: hücrede yalnızca işaretli sayı.
+    assert isaretli_binlik(2895.4) == "+2.895"
+    assert isaretli_binlik(-12.04, 1) == "−12,0"
+    assert isaretli_binlik(71.06, 1) == "+71,1"
+    assert isaretli_binlik(0.04, 1) == "0,0"
+
+
 def test_isaretli_yuzde():
     assert isaretli_yuzde(0.058) == "%+5,8"
     assert isaretli_yuzde(2.016 / 1.70 - 1) == "%+18,6"
     assert isaretli_yuzde(-0.037) == "%−3,7"
+
+
+def test_kisa_tarih():
+    assert kisa_tarih(date(2026, 4, 4)) == "04.04.2026"

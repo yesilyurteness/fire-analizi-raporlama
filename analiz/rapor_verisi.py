@@ -7,24 +7,25 @@ tabloları alır. Bu yüzden küçük örnek verilerle test edilebilir.
 import pandas as pd
 
 from analiz.bedel_verisi import (
-    bedel_kutularini_hazirla, enerji_sapmasi, fazla_fire_bedeli, kalem_tablosu, ozet_tablosu,
-    vardiya_bedelleri, yontem_degerleri,
+    bedel_kutularini_hazirla, ek_gostergeler, enerji_sapmasi, fazla_fire_bedeli, kalem_tablosu,
+    ozet_tablosu, rapor_parametreleri, vardiya_bedelleri, yontem_degerleri,
 )
 from analiz.bicim import VARDIYA_ADLARI, tarih_metni, yuzde
 from analiz.karsilastirma import ok_rengi, yon_belirle
 from analiz.kontrol_grafigi import laney_p_hesapla, sebep_bazinda_laney_p, zaman_sirasina_diz
 from analiz.oranlar import asamaya_giren_kg_hesapla, vardiya_oranlarini_hesapla
 from analiz.yorumlar import (
-    SON_VARDIYA_SAYISI, alarm_ozeti, enerji_sapmasi_yorumu, kayip_bedeli_yorumu, sebep_yorumu,
-    sinirsiz_toplam_yorumu, toplam_yorumu,
+    SON_VARDIYA_SAYISI, alarm_ozeti, enerji_sapmasi_yorumu, eylem_cumlesi, kayip_bedeli_cumleleri,
+    kayip_bedeli_yorumu,
+    oncelikli_alarmlar, sebep_yorumu_cumleleri, sinirsiz_toplam_yorumu, toplam_yorumu,
 )
 
 EN_AZ_GECMIS = 20                 # sınır hesabı için en az vardiya (raporlanan dahil);
                                   # sebep grafiğinde: aşamanın çalıştığı en az vardiya
 KARSILASTIRMA_VARDIYA_SAYISI = 30 # özet kutularındaki ortalama: önceki 30 vardiya
 GRAFIK_VARDIYA_SAYISI = 30        # kontrol grafiklerinde gösterilen son vardiya sayısı
-EN_FAZLA_SEBEP_GRAFIGI = 2        # 3 sayfaya sığması için gösterilen sebep grafiği sayısı;
-                                  # fazlası yalnızca alarm tablosunda
+EN_FAZLA_SEBEP_GRAFIGI = 1        # 2. sayfaya (enerji sapmasıyla) sığması için; çizilen sebep
+                                  # yönetici değerlendirmesindeki sebep, diğerleri alarm tablosunda
 ESIT_ESIGI_ORAN = 0.0005          # 0,05 puandan küçük oran farkları "≈"
 ESIT_ESIGI_KG = 0.005             # %0,5'ten küçük kg değişimleri "≈"
 
@@ -245,7 +246,8 @@ def rapor_verisi_hazirla(
                 # Bu raporun sınırlarıyla, raporlanan vardiya dahil son 10 vardiyada alarm sayısı.
                 "son_alarm_sayisi": int(tablo["sinir_disi"].tail(SON_VARDIYA_SAYISI).sum()),
                 "grafik_tablosu": grafik_tablosu,
-                "yorum": sebep_yorumu(grafik_tablosu, asama),
+                "yorum_cumleleri": (cumleler := sebep_yorumu_cumleleri(grafik_tablosu, asama)),
+                "yorum": " ".join(cumleler),
             })
         alarmlar.sort(key=lambda a: a["fazla_fire_kg"], reverse=True)
         veri["alarmlar"] = alarmlar
@@ -273,18 +275,25 @@ def rapor_verisi_hazirla(
         "kalem_ozeti": ozet_tablosu(kalemler).to_dict("records"),
         "kalem_toplami": kalemler[["kg", "elektrik_kwh", "dogalgaz_kwh", "co2_kg", "degisken_tl"]]
                          .sum().to_dict(),
-        "kayip_yorumu_ozet": kayip_bedeli_yorumu(kalemler, ayrinti=False),
         "kayip_yorumu": kayip_bedeli_yorumu(kalemler),
         "enerji_sapmasi": enerji_sapmasi(bu_bedel, onceki_bedel),
         "yontem": yontem_degerleri(bu_bedel),
+        "parametre_tablosu": rapor_parametreleri(parametreler, vardiya["tarih"]),
     })
+    veri["ek_gostergeler"] = ek_gostergeler(veri["yontem"])
     veri["sapma_yorumu"] = enerji_sapmasi_yorumu(veri["enerji_sapmasi"])
 
-    veri["sebep_grafikleri"] = veri["alarmlar"][:EN_FAZLA_SEBEP_GRAFIGI]
+    veri["sebep_grafikleri"] = oncelikli_alarmlar(veri["alarmlar"])[:EN_FAZLA_SEBEP_GRAFIGI]
     veri["grafiksiz_alarm_sayisi"] = len(veri["alarmlar"]) - len(veri["sebep_grafikleri"])
     veri["alarm_sayisi"] = len(veri["alarmlar"]) + int(veri["toplam_sinir_disi"])
     veri["alarm_ozeti"] = alarm_ozeti(
         veri["yeterli_gecmis"], veri["toplam_sinir_disi"], len(veri["alarmlar"])
     )
     veri["durum"] = durum_bandi_olustur(veri["yeterli_gecmis"], toplam, veri["alarmlar"])
+    # 1. sayfanın sonu, en fazla 3 cümle: alarm ve önerilen eylem, yapısal firenin payı,
+    # en büyük kusur kalemi. Yeni metin yok; var olan yorum cümlelerinden seçilir.
+    veri["yonetici_degerlendirmesi"] = [
+        eylem_cumlesi(veri["yeterli_gecmis"], veri["toplam_sinir_disi"], veri["alarmlar"]),
+        *kayip_bedeli_cumleleri(kalemler, ayrinti=False),
+    ]
     return veri

@@ -6,8 +6,10 @@ import pandas as pd
 
 from analiz.bedel_verisi import enerji_sapmasi, kalem_tablosu
 from analiz.yorumlar import (
-    alarm_ozeti, enerji_sapmasi_yorumu, kayip_bedeli_yorumu, sebep_yorumu,
-    sinirsiz_toplam_yorumu, toplam_yorumu,
+    ALARM_YOK_CUMLESI, GECMIS_YOK_CUMLESI, TOPLAM_EYLEM_CUMLESI, alarm_ozeti,
+    enerji_sapmasi_yorumu, eylem_cumlesi, kayip_bedeli_cumleleri, kayip_bedeli_yorumu,
+    oncelikli_alarmlar,
+    sebep_yorumu, sebep_yorumu_cumleleri, sinirsiz_toplam_yorumu, toplam_yorumu,
 )
 from testler.test_bedel_verisi import ONCE, ONCEKI, SONRA, ornek_bedel, sapma_bedeli
 
@@ -34,10 +36,10 @@ def kontrol_tablosu(kusurlu, sinir_disi=None, alt=0.0, ust=1.0):
 
 def test_alarm_ozeti():
     assert alarm_ozeti(False, False, 0) == "yeterli geçmiş yok"
-    assert alarm_ozeti(True, False, 0) == "kontrol dışı gösterge yok"
-    assert alarm_ozeti(True, False, 1) == "1 fire sebebi kontrol dışı"
-    assert alarm_ozeti(True, True, 0) == "toplam fire kontrol dışı"
-    assert alarm_ozeti(True, True, 2) == "toplam fire + 2 sebep kontrol dışı"
+    assert alarm_ozeti(True, False, 0) == "kontrol dışı sebep yok"
+    assert alarm_ozeti(True, False, 1) == "1 sebep kontrol dışı"
+    assert alarm_ozeti(True, True, 0) == "toplam oran kontrol dışı"
+    assert alarm_ozeti(True, True, 2) == "toplam + 2 sebep kontrol dışı"
 
 
 # --- Toplam grafik -------------------------------------------------------------------
@@ -117,6 +119,8 @@ def test_sebep_tekrarlayan_ve_ardisik():
         "aşamanın çalıştığı önceki 8 vardiyanın ortalamasının (%2,00) 2,1 katı. "
         "Toz boya aşamasında kök neden analizi önerilir."
     )
+    # Cümle listesi, birleştirilmiş yorumla aynı metin.
+    assert " ".join(sebep_yorumu_cumleleri(tablo, "Toz boya")) == sebep_yorumu(tablo, "Toz boya")
 
 
 def test_sebep_baslangic_grafikteki_ilk_alarm():
@@ -210,14 +214,12 @@ def test_kayip_bedeli_yorumu_ozet_ve_ayrinti():
         "Değişken kaybın yapısal fireden gelen payı %83,0 (5.970 TL); kontrol grafikleri yalnızca "
         "kusurlu fireyi izler. Kusur kalemleri içinde en büyüğü Toz boya (692 TL, %9,6)."
     )
-    # En büyük kalem kg başına da en pahalısı: tek cümlede birleşir. Ardından Pareto cümlesi
-    # (TL): kusur kalemleri 691,86 + 168,54 + 159,19 + 122,01 + 79,71 = 1.221,31 TL;
-    # ilk 3 = 1.019,58 → %83,5.
+    # Ayrıntıda (3. sayfa) yalnızca 1. sayfada olmayan bilgi: yapısal fire ve en büyük kalem
+    # cümleleri yok. Pareto cümlesi (TL): kusur kalemleri 691,86 + 168,54 + 159,19 + 122,01 +
+    # 79,71 = 1.221,31 TL; ilk 3 = 1.019,58 → %83,5. Ardından kg başına en pahalı kalem.
     assert kayip_bedeli_yorumu(t) == (
-        "Değişken kaybın yapısal fireden gelen payı %83,0 (5.970 TL); kontrol grafikleri yalnızca "
-        "kusurlu fireyi izler. Kusur kalemleri içinde en büyüğü ve kg başına en pahalısı Toz boya "
-        "(692 TL, %9,6; 40,70 TL/kg; yapısal fire 26,53 TL/kg). Kusurlu firenin değişken kaybında "
-        "(1.221 TL) ilk 3 aşamanın (Toz boya, Eloksal, Pres) payı %83,5."
+        "Kusurlu firenin değişken kaybında (1.221 TL) ilk 3 aşamanın (Toz boya, Eloksal, Pres) "
+        "payı %83,5. Kg başına en pahalı fire Toz boya (40,70 TL/kg; yapısal fire 26,53 TL/kg)."
     )
 
 
@@ -231,11 +233,82 @@ def test_kayip_bedeli_yorumu_en_pahali_farkli_ve_alarm():
         "alarm": [False, True, False],
     })
     assert kayip_bedeli_yorumu(t) == (
-        "Değişken kaybın yapısal fireden gelen payı %70,0 (7.000 TL); kontrol grafikleri yalnızca "
-        "kusurlu fireyi izler. Kusur kalemleri içinde en büyüğü Toz boya (2.000 TL, %20,0); bu aşamada "
-        "kontrol dışı sebep var. Kg başına en pahalı fire Ahşap desen (61,50 TL/kg; yapısal fire "
-        "26,60 TL/kg)."
+        "Kg başına en pahalı fire Ahşap desen (61,50 TL/kg; yapısal fire 26,60 TL/kg)."
     )
+    # 1. sayfada en büyük kalem cümlesi eksiz: alarmı (a) cümlesi söyler.
+    assert kayip_bedeli_cumleleri(t, ayrinti=False)[1] == (
+        "Kusur kalemleri içinde en büyüğü Toz boya (2.000 TL, %20,0).")
     # 1. sayfada en pahalı kalem cümlesi yok; 2 kusur kaleminde "ilk 3" cümlesi de yok.
     assert "Kg başına" not in kayip_bedeli_yorumu(t, ayrinti=False)
     assert "ilk 3" not in kayip_bedeli_yorumu(t)
+
+
+def test_kayip_bedeli_cumleleri_ozet():
+    t = kalem_tablosu(ornek_bedel())
+
+    # Özet: (b) yapısal fire payı, (c) en büyük kusur kalemi; yönetici değerlendirmesine girer.
+    assert kayip_bedeli_cumleleri(t, ayrinti=False) == [
+        "Değişken kaybın yapısal fireden gelen payı %83,0 (5.970 TL); kontrol grafikleri yalnızca "
+        "kusurlu fireyi izler.",
+        "Kusur kalemleri içinde en büyüğü Toz boya (692 TL, %9,6).",
+    ]
+
+
+def test_kayip_bedeli_cumleleri_kusur_yoksa_yalnizca_yapisal():
+    t = pd.DataFrame({"tur": ["yapisal"], "kalem": ["Yapısal fire"], "degisken_tl": [7000.0],
+                      "pay": [1.0], "tl_kg": [26.6], "alarm": [False]})
+
+    cumleler = kayip_bedeli_cumleleri(t, ayrinti=False)
+    assert len(cumleler) == 1 and cumleler[0].startswith("Değişken kaybın yapısal fireden")
+    # Ayrıntıda yeni bilgi yok: yorum boş, şablon yorum kutusunu çizmez.
+    assert kayip_bedeli_cumleleri(t, ayrinti=True) == []
+
+
+# --- Yönetici değerlendirmesi: eylem cümlesi (var olan cümlelerden seçilir) -------------------
+
+def _alarm(tablo, yon="ust", sebep="kabarcık"):
+    return {"asama": "Toz boya", "sebep_adi": sebep, "yon": yon,
+            "yorum_cumleleri": sebep_yorumu_cumleleri(tablo, "Toz boya")}
+
+
+def test_eylem_oneri_cumlesi_secilir_asama_adi_tekrarlanmaz():
+    tablo = kontrol_tablosu([2] * 8 + [5, 2, 5, 5], [False] * 8 + [True, False, True, True])
+
+    # Öneri aşamanın adını içeriyor: "Toz boya – kabarcık:" etiketi eklenmez.
+    assert eylem_cumlesi(True, True, [_alarm(tablo)]) == (
+        "Toz boya aşamasında kök neden analizi önerilir."
+    )
+
+
+def test_eylem_oneri_yoksa_ilk_cumle():
+    tablo = kontrol_tablosu([2] * 11 + [6], [False] * 11 + [True])
+
+    assert eylem_cumlesi(True, False, [_alarm(tablo)]) == (
+        "Toz boya – kabarcık: Bu vardiyada sınır dışı, aşamanın çalıştığı son 10 vardiyadaki ilk "
+        "alarm; tekrar edip etmediği izlenmeli."
+    )
+
+
+def test_eylem_ust_sinir_asimi_once():
+    dusuk = kontrol_tablosu([4] * 9 + [1, 4, 1], [False] * 9 + [True, False, True], alt=0.02)
+    yuksek = kontrol_tablosu([2] * 11 + [6], [False] * 11 + [True])
+    alarmlar = [_alarm(dusuk, yon="alt", sebep="çizik"), _alarm(yuksek)]
+
+    assert eylem_cumlesi(True, False, alarmlar).startswith("Toz boya – kabarcık: Bu vardiyada")
+    # Yalnızca alt sınır alarmı varsa onun inceleme önerisi.
+    assert eylem_cumlesi(True, False, alarmlar[:1]) == (
+        "Toz boya – çizik: Oran olağan dışı düşük; incelenmesi önerilir."
+    )
+
+
+def test_eylem_yalnizca_toplam_alarm_yok_ve_gecmis_yok():
+    assert eylem_cumlesi(True, True, []) == TOPLAM_EYLEM_CUMLESI
+    assert eylem_cumlesi(True, False, []) == ALARM_YOK_CUMLESI == "Kontrol dışı sebep yok."
+    assert eylem_cumlesi(False, False, []) == GECMIS_YOK_CUMLESI
+
+
+def test_oncelikli_alarmlar_once_ust_sinir_sonra_gelen_sira():
+    # Gelen sıra fazla fireye göre: alt sınır alarmı (fazla fire negatif değil de olsa) üst
+    # sınır aşımlarının arkasına geçer; üst sınır aşımları kendi aralarında sırasını korur.
+    alarmlar = [{"ad": "a", "yon": "alt"}, {"ad": "b", "yon": "ust"}, {"ad": "c", "yon": "ust"}]
+    assert [a["ad"] for a in oncelikli_alarmlar(alarmlar)] == ["b", "c", "a"]
