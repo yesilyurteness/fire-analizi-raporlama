@@ -275,7 +275,7 @@ def test_eylem_oneri_cumlesi_secilir_asama_adi_tekrarlanmaz():
     tablo = kontrol_tablosu([2] * 8 + [5, 2, 5, 5], [False] * 8 + [True, False, True, True])
 
     # Öneri aşamanın adını içeriyor: "Toz boya – kabarcık:" etiketi eklenmez.
-    assert eylem_cumlesi(True, True, [_alarm(tablo)]) == (
+    assert eylem_cumlesi(True, "ust", [_alarm(tablo)]) == (
         "Toz boya aşamasında kök neden analizi önerilir."
     )
 
@@ -283,7 +283,7 @@ def test_eylem_oneri_cumlesi_secilir_asama_adi_tekrarlanmaz():
 def test_eylem_oneri_yoksa_ilk_cumle():
     tablo = kontrol_tablosu([2] * 11 + [6], [False] * 11 + [True])
 
-    assert eylem_cumlesi(True, False, [_alarm(tablo)]) == (
+    assert eylem_cumlesi(True, None, [_alarm(tablo)]) == (
         "Toz boya – kabarcık: Bu vardiyada sınır dışı, aşamanın çalıştığı son 10 vardiyadaki ilk "
         "alarm; tekrar edip etmediği izlenmeli."
     )
@@ -294,17 +294,21 @@ def test_eylem_ust_sinir_asimi_once():
     yuksek = kontrol_tablosu([2] * 11 + [6], [False] * 11 + [True])
     alarmlar = [_alarm(dusuk, yon="alt", sebep="çizik"), _alarm(yuksek)]
 
-    assert eylem_cumlesi(True, False, alarmlar).startswith("Toz boya – kabarcık: Bu vardiyada")
-    # Yalnızca alt sınır alarmı varsa onun inceleme önerisi.
-    assert eylem_cumlesi(True, False, alarmlar[:1]) == (
-        "Toz boya – çizik: Oran olağan dışı düşük; incelenmesi önerilir."
+    assert eylem_cumlesi(True, None, alarmlar).startswith("Toz boya – kabarcık: Bu vardiyada")
+    # Üst sınır aşımı yok, alt sınır altı var: nedeni incelenmeli (iyileşme ya da eksik kayıt).
+    assert eylem_cumlesi(True, None, alarmlar[:1]) == (
+        "Toz boya – çizik olağan dışı düşük; nedeni incelenmeli (gerçek iyileşme ya da eksik kayıt olabilir)."
     )
+    # Toplam üst sınırın üstündeyse alt sınır altındaki sebebe göre önceliklidir.
+    assert eylem_cumlesi(True, "ust", alarmlar[:1]) == TOPLAM_EYLEM_CUMLESI
 
 
 def test_eylem_yalnizca_toplam_alarm_yok_ve_gecmis_yok():
-    assert eylem_cumlesi(True, True, []) == TOPLAM_EYLEM_CUMLESI
-    assert eylem_cumlesi(True, False, []) == ALARM_YOK_CUMLESI == "Kontrol dışı sebep yok."
-    assert eylem_cumlesi(False, False, []) == GECMIS_YOK_CUMLESI
+    assert eylem_cumlesi(True, "ust", []) == TOPLAM_EYLEM_CUMLESI
+    assert eylem_cumlesi(True, "alt", []) == (
+        "Kusur fire oranı olağan dışı düşük; nedeni incelenmeli (gerçek iyileşme ya da eksik kayıt olabilir).")
+    assert eylem_cumlesi(True, None, []) == ALARM_YOK_CUMLESI == "Kontrol dışı sebep yok."
+    assert eylem_cumlesi(False, None, []) == GECMIS_YOK_CUMLESI
 
 
 def test_oncelikli_alarmlar_once_ust_sinir_sonra_gelen_sira():

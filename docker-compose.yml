@@ -52,6 +52,8 @@ services:
       VERITABANI_SUNUCUSU: postgres   # konteynerler arası adres: servis adı
       VERITABANI_PORTU: "5432"        # konteyner içi port (5433 yalnızca bilgisayara açılan)
       TZ: Europe/Istanbul
+      # E-postadaki tesis adı; .env'de tanımlı değilse varsayılan (şifre değil, burada durabilir).
+      TESIS_ADI: ${TESIS_ADI:-Alüminyum Ekstrüzyon Tesisi}
     ports:
       - "8000:8000"
     volumes:

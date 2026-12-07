@@ -74,9 +74,10 @@
       "parameters": {
         "fromEmail": "rapor@ornek.com",
         "toEmail": "yonetici@ornek.com",
-        "subject": "=Vardiya Fire Raporu: {{ $('HTTP Request').item.json.vardiya_kodu }} · {{ $('HTTP Request').item.json.durum.simge }} {{ $('HTTP Request').item.json.durum.metin }}",
-        "emailFormat": "text",
-        "text": "={{ $('HTTP Request').item.json.durum.metin }}\n\nAyrıntılar ekteki raporda.",
+        "subject": "={{ $('HTTP Request').item.json.eposta.konu }}",
+        "emailFormat": "both",
+        "text": "={{ $('HTTP Request').item.json.eposta.metin }}",
+        "html": "={{ $('HTTP Request').item.json.eposta.html }}",
         "options": {
           "fileAttachments": "data"
         }

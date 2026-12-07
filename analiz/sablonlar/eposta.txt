@@ -1,0 +1,14 @@
+Merhaba,
+
+{{ giris }}
+
+Vardiya özeti
+{% for satir in ozet %}- {{ satir }}
+{% endfor %}
+Yönetici değerlendirmesi
+{% for cumle in degerlendirme %}{{ loop.index }}. {{ cumle }}
+{% endfor %}
+{{ sayfa_rehberi }}
+
+--
+{{ imza }}

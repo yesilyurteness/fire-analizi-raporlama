@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head><meta charset="utf-8"></head>
+{#- E-posta istemcileri gömülü font ve <style> bloğunu güvenilir desteklemez: sistem fontu,
+    satır içi stil, tablo düzeni yok. İçerik eposta.txt ile aynıdır. #}
+<body style="margin: 0; padding: 16px; font-family: -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: 14px; line-height: 1.5; color: #1F2937;">
+<p style="margin: 0 0 12px 0;">Merhaba,</p>
+<p style="margin: 0 0 16px 0;">{{ giris }}</p>
+
+<p style="margin: 0 0 4px 0; font-weight: 600;">Vardiya özeti</p>
+<ul style="margin: 0 0 16px 0; padding-left: 20px;">
+{% for satir in ozet %}  <li>{{ satir }}</li>
+{% endfor %}</ul>
+
+<p style="margin: 0 0 4px 0; font-weight: 600;">Yönetici değerlendirmesi</p>
+<ol style="margin: 0 0 16px 0; padding-left: 20px;">
+{% for cumle in degerlendirme %}  <li>{{ cumle }}</li>
+{% endfor %}</ol>
+
+<p style="margin: 0 0 16px 0;">{{ sayfa_rehberi }}</p>
+<p style="margin: 0; font-size: 12px; color: #6B7280;">{{ imza }}</p>
+</body>
+</html>

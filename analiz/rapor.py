@@ -1,9 +1,10 @@
-"""Vardiya raporu (3 sayfa): HTML (Jinja2) ve PDF (WeasyPrint).
+"""Vardiya raporu (4 sayfa): HTML (Jinja2) ve PDF (WeasyPrint).
 
-Okuma derinliği, sabit sayfa düzeni:
+Okuma derinliği, sabit sayfa düzeni (SAYFA_BASLIKLARI):
 1. "Vardiya özeti": durum, kutular, alarmlar, kaybın bedeli özeti, yönetici değerlendirmesi.
-2. "Sapma analizi": kontrol grafikleri (toplam ve en fazla 2 sebep).
-3. "Maliyet ayrıntısı ve yöntem": TL Pareto tablosu, enerji sapması, yöntem ve varsayımlar.
+2. "Sapma analizi": kontrol grafikleri (toplam ve en fazla 1 sebep), enerji sapması.
+3. "Maliyet ayrıntısı ve yöntem": TL Pareto tablosu, ek göstergeler, yöntem ve varsayımlar.
+4. "Kaynaklar": vardiya tarihinde geçerli parametreler.
 
 Akış: rapor_verisi (hesaplar) → grafikler (PNG) → HTML şablonu → PDF.
 
@@ -27,6 +28,8 @@ from analiz.renkler import RENKLER
 PROJE_KLASORU = Path(__file__).resolve().parent.parent
 SABLON_KLASORU = Path(__file__).resolve().parent / "sablonlar"
 CIKTI_KLASORU = PROJE_KLASORU / "raporlar" / "cikti"
+# Sayfa adları: 2.–4. sayfanın başlığı ve e-postadaki sayfa rehberi (1. sayfada başlık yazılmaz).
+SAYFA_BASLIKLARI = ["Vardiya özeti", "Sapma analizi", "Maliyet ayrıntısı ve yöntem", "Kaynaklar"]
 
 
 def html_olustur(veri: dict) -> str:
@@ -54,6 +57,7 @@ def html_olustur(veri: dict) -> str:
         grafik_vardiya_sayisi=GRAFIK_VARDIYA_SAYISI,
         son_vardiya_sayisi=SON_VARDIYA_SAYISI,
         karsilastirma_vardiya_sayisi=KARSILASTIRMA_VARDIYA_SAYISI,
+        sayfa_basliklari=SAYFA_BASLIKLARI,
         olusturma_zamani=datetime.now().strftime("%d.%m.%Y %H:%M"),
     )
 

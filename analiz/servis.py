@@ -2,7 +2,7 @@
 
 POST /vardiya-raporu (n8n vardiya sonunda çağırır): başarılı raporu olmayan en eski
 vardiyayı raporlar, sonucu vardiya_raporlari tablosuna yazar ve PDF'i cevabın içinde
-(base64) döndürür. n8n ayrı bir konteynerde çalıştığı için servisin diskini göremez.
+(base64) ve e-postanın konusunu ve gövdesini (analiz.eposta) döndürür. n8n ayrı bir konteynerde çalıştığı için servisin diskini göremez.
 
 POST /senaryo: "şu kalemin firesi yüzde şu kadar azalırsa" sorusunun yıllık tasarrufu,
 enerji, CO2 ve ROI'si (analiz.senaryo). Sonuç veritabanına yazılmaz.
@@ -19,6 +19,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+from analiz.eposta import eposta_olustur
 from analiz.rapor import CIKTI_KLASORU, PROJE_KLASORU, pdf_olustur
 from analiz.rapor_verisi import rapor_verisi_hazirla
 from analiz.senaryo import GecersizIstek, senaryo_hesapla
@@ -56,6 +57,7 @@ def vardiya_raporu():
             kusur_sebeplerini_oku(motor), rota_asamalari_oku(motor), parametreleri_oku(motor),
         )
         pdf_yolu = pdf_olustur(veri, CIKTI_KLASORU / f"{vardiya_kodu}.pdf")
+        eposta = eposta_olustur(veri)
     except Exception as hata:
         # Vardiya atlanmaz: başarılı satırı olmadığı için sonraki çağrıda yeniden denenir.
         log.exception("%s raporu oluşturulamadı.", vardiya_kodu)
@@ -74,6 +76,8 @@ def vardiya_raporu():
         "durum": veri["durum"],
         "pdf_dosya_adi": pdf_yolu.name,
         "pdf_base64": base64.b64encode(pdf_yolu.read_bytes()).decode("ascii"),
+        # n8n Send Email düğümü konu ve gövdeyi buradan alır (metin Python'da üretilir).
+        "eposta": eposta,
     }
 
 

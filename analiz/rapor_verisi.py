@@ -195,6 +195,7 @@ def rapor_verisi_hazirla(
         "kutular": ozet_kutularini_hazirla(oranlar, vardiya_kodu, onceki_kodlar),
         "yeterli_gecmis": len(gecmis) >= EN_AZ_GECMIS,
         "toplam_sinir_disi": False,
+        "toplam_yon": None,               # "ust" / "alt": sınır dışıysa hangi taraf
         "alarmlar": [],
         "kontrol_tablosu": None,
         "toplam_yorumu": None,
@@ -207,6 +208,8 @@ def rapor_verisi_hazirla(
         toplam_tablo = laney_p_hesapla(uretim, gecmis)
         toplam = toplam_tablo.iloc[-1].to_dict()
         veri["toplam_sinir_disi"] = bool(toplam["sinir_disi"])
+        if veri["toplam_sinir_disi"]:
+            veri["toplam_yon"] = "ust" if toplam["kusur_fire_orani"] > toplam["ust_sinir"] else "alt"
         veri["kontrol_tablosu"] = toplam_tablo.tail(GRAFIK_VARDIYA_SAYISI)
         veri["toplam_yorumu"] = toplam_yorumu(veri["kontrol_tablosu"])
 
@@ -286,6 +289,10 @@ def rapor_verisi_hazirla(
     veri["sebep_grafikleri"] = oncelikli_alarmlar(veri["alarmlar"])[:EN_FAZLA_SEBEP_GRAFIGI]
     veri["grafiksiz_alarm_sayisi"] = len(veri["alarmlar"]) - len(veri["sebep_grafikleri"])
     veri["alarm_sayisi"] = len(veri["alarmlar"]) + int(veri["toplam_sinir_disi"])
+    # E-posta konusu yalnızca üst sınır aşımlarını sayar; alt sınır altı ("bilgi") alarm sayılmaz.
+    # Rapordaki "Alarm sayısı" kutusu iki yönü de sayar (istatistiksel olarak sınır dışı).
+    veri["ust_alarm_sayisi"] = (sum(a["yon"] == "ust" for a in veri["alarmlar"])
+                                + int(veri["toplam_yon"] == "ust"))
     veri["alarm_ozeti"] = alarm_ozeti(
         veri["yeterli_gecmis"], veri["toplam_sinir_disi"], len(veri["alarmlar"])
     )
@@ -293,7 +300,7 @@ def rapor_verisi_hazirla(
     # 1. sayfanın sonu, en fazla 3 cümle: alarm ve önerilen eylem, yapısal firenin payı,
     # en büyük kusur kalemi. Yeni metin yok; var olan yorum cümlelerinden seçilir.
     veri["yonetici_degerlendirmesi"] = [
-        eylem_cumlesi(veri["yeterli_gecmis"], veri["toplam_sinir_disi"], veri["alarmlar"]),
+        eylem_cumlesi(veri["yeterli_gecmis"], veri["toplam_yon"], veri["alarmlar"]),
         *kayip_bedeli_cumleleri(kalemler, ayrinti=False),
     ]
     return veri

@@ -13,6 +13,8 @@ from analiz import servis
 
 SAHTE_PDF = b"%PDF-1.7 sahte rapor"
 SAHTE_DURUM = {"seviye": "iyi", "simge": "✓", "metin": "Toplam fire normal."}
+SAHTE_EPOSTA = {"konu": "Vardiya Fire Raporu – 1 Ocak 2026 Gündüz (Ekip A)", "metin": "Merhaba,",
+                "html": "<p>Merhaba,</p>"}
 
 
 @pytest.fixture
@@ -29,6 +31,7 @@ def yazilan_kayitlar(monkeypatch, tmp_path):
     monkeypatch.setattr(servis, "rota_asamalari_oku", lambda motor: None)
     monkeypatch.setattr(servis, "parametreleri_oku", lambda motor: None)
     monkeypatch.setattr(servis, "rapor_verisi_hazirla", lambda kod, *tablolar: {"durum": SAHTE_DURUM})
+    monkeypatch.setattr(servis, "eposta_olustur", lambda veri: SAHTE_EPOSTA)
     # PDF'ler gerçek proje klasörüne değil, testin geçici klasörüne yazılır.
     monkeypatch.setattr(servis, "PROJE_KLASORU", tmp_path)
     monkeypatch.setattr(servis, "CIKTI_KLASORU", tmp_path / "raporlar" / "cikti")
@@ -62,6 +65,8 @@ def test_basarili_rapor_kaydedilir_ve_pdf_cevapta_doner(yazilan_kayitlar, monkey
     assert govde["durum"] == SAHTE_DURUM
     assert govde["pdf_dosya_adi"] == "20260101-gunduz.pdf"
     assert base64.b64decode(govde["pdf_base64"]) == SAHTE_PDF
+    # n8n'in Send Email düğümü konu ve gövdeyi bu nesneden alır.
+    assert govde["eposta"] == SAHTE_EPOSTA
     assert yazilan_kayitlar == [
         ("20260101-gunduz", "basarili", "raporlar/cikti/20260101-gunduz.pdf")
     ]

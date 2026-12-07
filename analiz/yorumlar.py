@@ -152,29 +152,43 @@ def oncelikli_alarmlar(alarmlar: list[dict]) -> list[dict]:
     return sorted(alarmlar, key=lambda a: a["yon"] != "ust")   # sorted kararlı
 
 
-def eylem_cumlesi(yeterli_gecmis: bool, toplam_sinir_disi: bool, alarmlar: list[dict]) -> str:
+def dusuk_cumlesi(ad: str) -> str:
+    """Alt sınırın altı için eylem cümlesi. Neden tahmin edilmez: düşüş gerçek iyileşme de
+    olabilir, eksik kayıt da (durum bandıyla aynı yaklaşım). ad: "Kusur fire oranı" ya da
+    "Aşama – sebep"."""
+    return f"{ad} olağan dışı düşük; nedeni incelenmeli (gerçek iyileşme ya da eksik kayıt olabilir)."
+
+
+def eylem_cumlesi(yeterli_gecmis: bool, toplam_yon: str | None, alarmlar: list[dict]) -> str:
     """Yönetici değerlendirmesinin ilk cümlesi: alarm ve önerilen eylem.
 
-    Yeni metin üretmez, var olan yorum cümlelerinden seçer:
-    - Sebep alarmı varsa (üst sınır aşımı önce): sebebin öneri cümlesi (son cümlesi,
-      "… önerilir."); öneri yoksa (ilk ya da 2. alarm) "… izlenmeli" diyen ilk cümlesi.
+    Öncelik: üst sınır aşımı > alt sınır altı > alarm yok; her düzeyde önce sebep, sonra toplam.
+    - Sebep üst sınırın üstündeyse (oncelikli_alarmlar'ın ilki): sebebin öneri cümlesi (son
+      cümlesi, "… önerilir."); öneri yoksa (ilk ya da 2. alarm) "… izlenmeli" diyen ilk cümlesi.
       Önünde "Aşama – sebep:" etiketi; cümle aşama adını zaten içeriyorsa etiketsiz.
-    - Yalnızca toplam oran kontrol dışıysa: toplam yorumunun eylem cümlesi.
+    - Yalnızca toplam oran üst sınırın üstündeyse: toplam yorumunun eylem cümlesi.
+    - Üst sınır aşımı yok, alt sınır altı var: dusuk_cumlesi (önce sebep, sonra toplam).
     - Alarm yoksa: "Kontrol dışı sebep yok."
-    alarmlar: asama, sebep_adi, yon, yorum_cumleleri.
+    toplam_yon: "ust", "alt" ya da None (sınır içinde). alarmlar: asama, sebep_adi, yon,
+    yorum_cumleleri.
     """
     if not yeterli_gecmis:
         return GECMIS_YOK_CUMLESI
-    if alarmlar:
-        a = oncelikli_alarmlar(alarmlar)[0]
+    sirali = oncelikli_alarmlar(alarmlar)
+    if sirali and sirali[0]["yon"] == "ust":
+        a = sirali[0]
         cumleler = a["yorum_cumleleri"]
         oneri = cumleler[-1] if cumleler[-1].endswith("önerilir.") else cumleler[0]
         # Öneri aşamanın adını zaten içeriyorsa ("Toz boya aşamasında …") etiket tekrar olur.
         if a["asama"] in oneri:
             return oneri
         return f"{a['asama']} – {a['sebep_adi']}: {oneri}"
-    if toplam_sinir_disi:
+    if toplam_yon == "ust":
         return TOPLAM_EYLEM_CUMLESI
+    if sirali:   # yalnızca alt sınır altı sebepler
+        return dusuk_cumlesi(f"{sirali[0]['asama']} – {sirali[0]['sebep_adi']}")
+    if toplam_yon == "alt":
+        return dusuk_cumlesi("Kusur fire oranı")
     return ALARM_YOK_CUMLESI
 
 
