@@ -13,7 +13,7 @@ import pytest
 
 from analiz.bedel_verisi import vardiya_bedelleri
 from analiz.senaryo import (
-    KAPASITE_ACIKLAMASI, degisiklikleri_dogrula, senaryo_hesapla, taban_vardiyalarini_sec,
+    KAPASITE_ACIKLAMASI, GecersizIstek, degisiklikleri_dogrula, senaryo_hesapla, taban_vardiyalarini_sec,
 )
 from testler.test_kutle_akisi import ORNEK_ROTALAR, ORNEK_SEBEPLER, ornek
 from testler.test_parametreler import migrasyon_parametreleri
@@ -190,12 +190,12 @@ def test_tasarruf_yoksa_geri_odeme_yok():
     ([TOZ_BOYA, {"tur": "sebep", "sebep_id": 3, "azalma_orani": 0.1}], "birlikte"),
 ])
 def test_hatali_degisiklikler(degisiklikler, mesaj):
-    with pytest.raises(ValueError, match=mesaj):
+    with pytest.raises(GecersizIstek, match=mesaj):
         degisiklikleri_dogrula(degisiklikler, SEBEPLER)
 
 
 def test_yatirim_pozitif_olmali():
-    with pytest.raises(ValueError, match="yatirim_tl"):
+    with pytest.raises(GecersizIstek, match="yatirim_tl"):
         senaryo([YAPISAL], yatirim_tl=0)
 
 
@@ -219,7 +219,7 @@ def test_taban_tarih_araligi():
         "20260102-gunduz", "20260102-gece"]
     assert taban_vardiyalarini_sec(VARDIYALAR, bitis=date(2026, 1, 1)) == [
         "20260101-gunduz", "20260101-gece"]
-    with pytest.raises(ValueError, match="vardiya yok"):
+    with pytest.raises(GecersizIstek, match="vardiya yok"):
         taban_vardiyalarini_sec(VARDIYALAR, baslangic=date(2026, 2, 1))
 
 

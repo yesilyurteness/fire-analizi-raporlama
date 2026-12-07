@@ -41,6 +41,12 @@ VARSAYIM = (
     "kg başına değişken kaybıyla (net malzeme, enerji, malzeme) hesaplanır. ROI: iskontosuz "
     "basit geri ödeme; paranın zaman değeri ve yatırımın işletme maliyeti dahil değil."
 )
+
+
+class GecersizIstek(ValueError):
+    """Senaryo isteğindeki hata (servis 422 döner). Veri hataları düz ValueError kalır (500)."""
+
+
 KAPASITE_ACIKLAMASI = (
     "Fırsat maliyeti; teorik üst sınır: yapısal firenin prosesin doğası gereği kaçınılmaz "
     "kısmı da dahil. Yalnızca boşalan pres kapasitesi satılabilir ürüne dönüşürse (talep varsa) "
@@ -72,7 +78,7 @@ def taban_vardiyalarini_sec(
             maske &= sirali["_tarih"] <= pd.Timestamp(bitis)
         secilen = sirali[maske]
     if secilen.empty:
-        raise ValueError("Taban dönemde vardiya yok.")
+        raise GecersizIstek("Taban dönemde vardiya yok.")
     return secilen["vardiya_kodu"].tolist()
 
 
@@ -81,10 +87,10 @@ def degisiklikleri_dogrula(degisiklikler: list[dict], kusur_sebepleri: pd.DataFr
 
     Her değişiklik: tur ("yapisal", "asama", "sebep"), azalma_orani (0 < x ≤ 1); asama için
     ad, sebep için sebep_id. Aynı fire iki kez azaltılamaz: aynı kalem iki kez ya da bir
-    aşama ile o aşamanın bir sebebi birlikte istenirse ValueError.
+    aşama ile o aşamanın bir sebebi birlikte istenirse GecersizIstek.
     """
     if not degisiklikler:
-        raise ValueError("En az bir değişiklik gerekli.")
+        raise GecersizIstek("En az bir değişiklik gerekli.")
     sebepler = kusur_sebepleri.set_index("sebep_id")
     asamalar = set(kusur_sebepleri["asama"])
 
@@ -92,31 +98,31 @@ def degisiklikleri_dogrula(degisiklikler: list[dict], kusur_sebepleri: pd.DataFr
     for d in degisiklikler:
         tur, oran = d.get("tur"), d.get("azalma_orani")
         if tur not in TURLER:
-            raise ValueError(f"Bilinmeyen değişiklik türü: {tur!r}")
+            raise GecersizIstek(f"Bilinmeyen değişiklik türü: {tur!r}")
         if oran is None or not 0 < oran <= 1:
-            raise ValueError(f"azalma_orani 0'dan büyük ve en fazla 1 olmalı: {oran!r}")
+            raise GecersizIstek(f"azalma_orani 0'dan büyük ve en fazla 1 olmalı: {oran!r}")
         if tur == "yapisal":
             kalem, etiket, anahtar = YAPISAL_KALEM, YAPISAL_KALEM, ("yapisal",)
         elif tur == "asama":
             if d.get("ad") not in asamalar:
-                raise ValueError(f"Bilinmeyen aşama: {d.get('ad')!r}")
+                raise GecersizIstek(f"Bilinmeyen aşama: {d.get('ad')!r}")
             kalem = etiket = d["ad"]
             anahtar = ("asama", kalem)
         else:
             if d.get("sebep_id") not in sebepler.index:
-                raise ValueError(f"Bilinmeyen sebep: {d.get('sebep_id')!r}")
+                raise GecersizIstek(f"Bilinmeyen sebep: {d.get('sebep_id')!r}")
             sebep = sebepler.loc[d["sebep_id"]]
             kalem, etiket = sebep["asama"], f"{sebep['asama']} – {sebep['sebep_adi']}"
             anahtar = ("sebep", d["sebep_id"])
         if anahtar in gorulen:
-            raise ValueError(f"Aynı kalem iki kez azaltılamaz: {etiket}")
+            raise GecersizIstek(f"Aynı kalem iki kez azaltılamaz: {etiket}")
         gorulen.add(anahtar)
         sonuc.append({**d, "kalem": kalem, "etiket": etiket})
 
     asama_degisenler = {d["kalem"] for d in sonuc if d["tur"] == "asama"}
     for d in sonuc:
         if d["tur"] == "sebep" and d["kalem"] in asama_degisenler:
-            raise ValueError(f"Aşama ve aynı aşamanın sebebi birlikte azaltılamaz: {d['etiket']}")
+            raise GecersizIstek(f"Aşama ve aynı aşamanın sebebi birlikte azaltılamaz: {d['etiket']}")
     return sonuc
 
 
@@ -223,10 +229,10 @@ def senaryo_hesapla(
 ) -> dict:
     """Senaryo sonucu: taban, her değişikliğin etkisi, toplam, kapasite ve yatırım.
 
-    fiyat_tarihi verilmezse taban dönemin son vardiyasının tarihi. Hatalı istek ValueError.
+    fiyat_tarihi verilmezse taban dönemin son vardiyasının tarihi. Hatalı istek GecersizIstek.
     """
     if yatirim_tl is not None and yatirim_tl <= 0:
-        raise ValueError("yatirim_tl 0'dan büyük olmalı.")
+        raise GecersizIstek("yatirim_tl 0'dan büyük olmalı.")
     degisiklikler = degisiklikleri_dogrula(degisiklikler, kusur_sebepleri)
     kodlar = taban_vardiyalarini_sec(vardiyalar, baslangic, bitis)
     tarihler = pd.to_datetime(vardiyalar.set_index("vardiya_kodu")["tarih"]).loc[kodlar]
