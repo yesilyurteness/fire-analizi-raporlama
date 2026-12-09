@@ -27,6 +27,7 @@ PostgreSQL (simüle ERP) → n8n (vardiya sonu tetikleyici) → FastAPI analiz s
 ```
 
 - n8n analiz servisini **HTTP Request** düğümüyle çağırır (`/vardiya-raporu`). Execute Command kullanılmaz.
+- v2.1: yönetici senaryo analizi sayfasını (`/senaryo-analizi`) tarayıcıdan açar; rapordaki ve e-postadaki bağlantı oraya gider.
 - Tüm servisler Docker Compose ile çalışır: `postgres`, `n8n`, `analiz`. Konteynerler arasında adres olarak servis adları kullanılır (`postgres:5432`, `analiz:8000`), `localhost` değil.
 - PostgreSQL bilgisayarda **5433** portuna bağlıdır (yerel bir PostgreSQL 5432'yi kullanıyor olabilir).
 - Veri okuma ayrı bir modülde durur; gerçek ERP'ye geçişte yalnızca o modül değişir.
@@ -46,7 +47,23 @@ v1 bu sırayla tamamlandı. v2 ve sonrası: `YOL_HARITASI.md`.
 
 ## Durum ve alınan kararlar
 
-**v1 tamamlandı** (`v1.0` etiketi). **v2 tamamlandı ve push edildi** (kapsam: `YOL_HARITASI.md`; adımlar: rota, enerji/CO2 (7), maliyet (8), rapor entegrasyonu (9), senaryo/ROI (10), rapor tasarım turu (11), e-posta (12), README ve belgeler (13), API düzeltmesi (14)). n8n akışı "v2.0" sürüm adıyla yayında; CI yeşil, `v2.0` etiketi atıldı. **Şimdi:** v2.1 (senaryo analizi web sayfası ve rapordan bağlantı; plan onaylı, A/B/C gruplarıyla). **Bekleyen:** isteğe bağlı GitHub Release notu ve LinkedIn paylaşımı. **Sonra:** README'nin genel sadeleştirmesi (ayrı iş), v3 planlaması (`YOL_HARITASI.md`).
+**v1 tamamlandı** (`v1.0` etiketi). **v2 tamamlandı ve push edildi** (kapsam: `YOL_HARITASI.md`; adımlar: rota, enerji/CO2 (7), maliyet (8), rapor entegrasyonu (9), senaryo/ROI (10), rapor tasarım turu (11), e-posta (12), README ve belgeler (13), API düzeltmesi (14)). n8n akışı "v2.0" sürüm adıyla yayında; CI yeşil, `v2.0` etiketi atıldı. **v2.1 tamamlandı** (senaryo analizi sayfası ve rapordan/e-postadan bağlantı; A: sayfa, B: bağlantı, C: belgeler). **Bekleyen:** `docs/gorseller/ekran/senaryo_sayfasi.png` (kullanıcı verecek; README'de HTML yorumu içinde yeri hazır), `v2.1` etiketi (kullanıcı atacak), isteğe bağlı GitHub Release notu ve LinkedIn paylaşımı. **Sonra:** README'nin genel sadeleştirmesi (ayrı iş), v3 planlaması (`YOL_HARITASI.md`).
+
+v2.1 kararları:
+
+- **Sayfa (`GET /senaryo-analizi`):** Jinja2 şablonu (`sablonlar/senaryo_analizi.html`) + düz JavaScript ve CSS (`analiz/statik/`, `/statik` altında sunulur). Hesap yalnızca `POST /senaryo`'da; JS yalnızca gösterir (tek birim çevirisi kg → t). Sayı biçimi `bicim.py` kurallarıyla aynı (`%7,4`, `−0,033`, U+2212). Renkler `RENKLER`'den CSS değişkenlerine (`--dikkat-zemin`); Inter `/yazi-tipleri` altında servisten. Dış CDN yok. Streamlit değil (v4).
+- **Grafik elle SVG:** bağımlılık ve lisans yok, yatay çubuk basit; tek nötr renk, değer etiketi çubuğun sağında, kılavuz çizgisi yok. Yalnızca 2 ve daha fazla değişiklikte görünür (tek kalemde tabloyu tekrar eder). Toplam satırı da yalnızca 2+ değişiklikte.
+- **Ön seçim sunucuda:** `/senaryo-analizi?tur=&ad=&sebep_id=&oran=&bitis=` parametreleri sunucuda denetlenir ve sayfaya gömülü JSON'a (`baslangic_durumu`) yazılır; pytest JS çalıştırmadan test eder. Bilinmeyen aşama/sebep hata vermez: varsayılan sayfa + gri uyarı (`SECIM_BULUNAMADI`). Biçim/aralık hatası 422 (oran 0,05–1). Oran kaydırıcı adımına (%5) yuvarlanır. Ön seçimle açılan sayfa hemen hesaplar; ön seçimsiz sayfa "Yapısal fire %10" satırıyla açılır, hesaplamaz.
+- **Seçenekler (`GET /senaryo/secenekler`, `senaryo_secenekleri`):** aşamalar (sebep_id sırasıyla, proses sırası), sebepler, veri aralığı, varsayılan taban, 120 ve 20 eşikleri. Sayfa aynı fonksiyonun çıktısını gömer; "Bitişe kadarki son 120 vardiya" düğmesi uç noktayı çağırır.
+- **Yalnızca `bitis` (API değişikliği):** taban bitişe kadarki son 120 vardiya (azsa hepsi, hata yok), `fiyat_tarihi` boşsa `bitis` (`varsayilan_fiyat_tarihi`). v2.0'da verinin başından bitişe kadardı; README ve `docs/senaryo_api.md`'de değişiklik notu. Gerekçe: rapordaki bağlantı vardiya tarihine sabit; eski vardiyanın raporu yeniden üretildiğinde sayfa raporun dönemini gösterir, aynı rapor hep aynı bağlantıyı verir. 11 Mart için taban 100 vardiya.
+- **Kısa taban (`KISA_TABAN_ESIGI = 20`):** alt sınır yok, hesap yapılır (Ocak başı raporlarının bağlantısı da çalışsın). 20'den kısa tabanda "Yıllık etki" tablosunun üstünde kehribar satır ve notlarda aynı cümle: "Taban yalnızca N vardiya; yıllık tahmin birkaç vardiyanın dalgalanmasına çok duyarlı." Taban veri başlangıcı nedeniyle 120'den kısaysa notlardaki taban satırında "(veri başlangıcı nedeniyle 120'den kısa)".
+- **Kapasite kutusu ikincil:** gri kutu, "değişken tasarrufla toplanmaz" etiketi, sayı normal punto ve kalın değil (asıl sonuç değişken tasarruf). Yatırım verilmezse yatırım kutusunda "1 yılda geri dönecek azami yatırım".
+- **Bağlantı (`rapor_verisi.senaryo_baglantisi`, `veri["senaryo_baglantisi"]`):** öncelikli alarm (`oncelikli_alarmlar`, (a) cümlesi ve 2. sayfadaki grafikle aynı) üst sınır aşımıysa `?tur=sebep&sebep_id=…&oran=0.5&bitis=…`, metin "Bu sebebi azaltmanın yıllık etkisini görmek için: senaryo analizi →"; alarm yok / yalnızca alt sınır altı (azaltma anlamsız) / yalnızca toplam alarmı (sebep karşılığı yok) / geçmiş yetersizse yalnızca `?bitis=…`, metin "Fire azaltma senaryolarını denemek için: senaryo analizi →". Gerçek veride 23 vardiyada sebep seçili, 235'te varsayılan.
+- **Rapordaki yeri:** yönetici değerlendirmesi çerçevesinin içinde, listenin altında, 8,5 pt `vurgu` rengi, `nowrap`; WeasyPrint PDF'te tıklanabilir yapar (test `page.links`'i kontrol eder). "→" Inter'de var. 1. sayfa için de en az 15 mm alt boşluk testi (en kalabalık durumda 28 mm); gerçek veride 258 vardiyanın hepsi 4 sayfa, 1. sayfada en az 48,1 mm, 3. sayfada 19,0 mm.
+- **E-postada:** değerlendirmenin altında, sayfa rehberinden önce. Düz metinde metin ve bir alt satırda açık adres (düz metinde bağlantı tıklanamaz); HTML'de `<a href>`. "HTML ile düz metin aynı bilgi" testi adres satırını ayrı kontrol eder (HTML'de href).
+- **`SERVIS_ADRESI`:** ortam değişkeni, varsayılan `http://localhost:8000`, sondaki "/" atılır; Compose'da `${SERVIS_ADRESI:-…}`, `.env.example`'da. E-postadaki bağlantının yöneticinin bilgisayarında açılması için iç ağ adresi gerekir.
+- **Güvenlik:** kimlik doğrulama yok; README'de "iç ağ için tasarlandı" (sınırlamalarda da).
+- **API sürümü** 2.1.0 (/docs başlığı).
 
 v2 kararları:
 

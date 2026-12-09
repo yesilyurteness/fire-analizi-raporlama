@@ -5,7 +5,8 @@ Her sürüm yöneticinin bir sorusuna cevap verir. Her sürüm kendi başına ç
 | Sürüm | Soru | Tema |
 |---|---|---|
 | v1 ✓ | Ne oldu? | Fire tespiti ve otomatik vardiya raporu |
-| v2 | Bunun bedeli ne? | Ekonomik ve çevresel etki |
+| v2 ✓ | Bunun bedeli ne? | Ekonomik ve çevresel etki |
+| v2.1 | Azaltırsak ne kazanırız? | Senaryo analizi sayfası |
 | v3 | Neden oldu? | Kök neden, tahmin ve üretim performansı |
 | v4 | Ne yapmalıyız? | Karar desteği ve yapay zekâ |
 
@@ -19,6 +20,15 @@ Her sürüm yöneticinin bir sorusuna cevap verir. Her sürüm kendi başına ç
 - **Rapor:** vardiya raporuna maliyet, enerji, CO2 kutuları ve aşama bazında maliyet Pareto'su.
 - **Rapor tasarım turu (senaryodan sonra, README'den önce):** kutuların sadeleştirilmesi; 1. sayfadaki ve son sayfadaki boş alanlar; "Yöntem ve varsayımlar" bölümünün okunaklılığı; altbilginin kısaltılması; görsel hiyerarşi. README'deki örnek rapor görseli bu turdan sonra alınır.
 - **Bitti:** her vardiya raporu TL/kWh/CO2 gösteriyor, senaryo uç noktası çalışıyor, testler var, README güncel, `v2.0` etiketi.
+
+## v2.1: Senaryo analizi sayfası
+
+- **Sayfa:** `GET /senaryo-analizi`, FastAPI'nin sunduğu tek HTML sayfası (Jinja2 + düz JavaScript). Hesap yalnızca `POST /senaryo`'da; sayfa girdileri toplar ve sonucu gösterir. Açılır listeler için `GET /senaryo/secenekler`. Streamlit değil (v4'te).
+- **Görünüm:** rapordaki renkler ve Inter fontu servisten; grafik kütüphanesiz SVG; dış CDN yok (iç ağda internet olmayabilir).
+- **Bağlantı:** raporun 1. sayfasında ve e-postada yönetici değerlendirmesinin altında; alarm veren sebep varsa sayfa o sebep %50 azalmış olarak açılır, taban vardiya tarihine sabit. Adres `SERVIS_ADRESI` ortam değişkeninden.
+- **API değişikliği:** `/senaryo`'da yalnızca `bitis` verilirse taban bitişe kadarki son 120 vardiya, fiyat tarihi `bitis`.
+- **Güvenlik:** kimlik doğrulama yok, iç ağ için tasarlandı.
+- **Bitti:** testler geçiyor (sayfa, seçenekler, ön seçim, rapor ve e-postadaki bağlantı), 258 vardiyanın hepsi hâlâ 4 sayfa, README güncel, `v2.1` etiketi.
 
 ## v3: Kaybın nedeni
 

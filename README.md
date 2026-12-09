@@ -60,6 +60,7 @@ flowchart LR
     A -->|"JSON: PDF (base64) + e-posta"| N
     A -.->|rapor kaydı| DB
     N -->|SMTP, PDF ekli| Y
+    Y -.->|"tarayıcı: /senaryo-analizi"| A
 ```
 
 **Ne yaptık, neden:**
@@ -81,7 +82,7 @@ Rapor sabit 4 sayfadır ve okuma derinliğine göre düzenlenmiştir: yönetici 
 <td width="25%"><a href="docs/gorseller/rapor_sayfa_4.png"><img src="docs/gorseller/rapor_sayfa_4.png" alt="4. sayfa"></a></td>
 </tr>
 <tr>
-<td valign="top"><b>1. Vardiya özeti</b><br>Durum bandı, üretim ve bedel kutuları, alarm tablosu, kaybın bedeli özeti ve en fazla 3 cümlelik yönetici değerlendirmesi.</td>
+<td valign="top"><b>1. Vardiya özeti</b><br>Durum bandı, üretim ve bedel kutuları, alarm tablosu, kaybın bedeli özeti, en fazla 3 cümlelik yönetici değerlendirmesi ve senaryo sayfasına bağlantı.</td>
 <td valign="top"><b>2. Sapma analizi</b><br>Toplam kusur oranının kontrol grafiği, öncelikli alarmın sebep grafiği, enerji sapması (fiyat / miktar).</td>
 <td valign="top"><b>3. Maliyet ayrıntısı ve yöntem</b><br>Bütün fire kalemleri TL'ye göre sıralı (Pareto), ek göstergeler, yöntem ve varsayımlar.</td>
 <td valign="top"><b>4. Kaynaklar</b><br>Vardiya tarihinde geçerli bütün parametreler, değerleri ve kaynaklarıyla.</td>
@@ -208,6 +209,21 @@ Geri ödeme hesabı için `/senaryo` bir yatırım tutarı da alır; tutar veril
 
 Taban: son 120 vardiya (8 Nisan – 30 Haziran 2026), 30 Haziran fiyatları. Geri ödeme iskontosuz ve basittir. İstek ve cevap örnekleri: [docs/senaryo_api.md](docs/senaryo_api.md).
 
+### Senaryo analizi sayfası
+
+`http://localhost:8000/senaryo-analizi` adresindeki sayfa, aynı soruyu tarayıcıdan sormayı sağlar. Taban dönem, fiyat tarihi, bir ya da birden çok değişiklik (tür, kalem, %5–%100 kaydırıcı) ve isteğe bağlı yatırım tutarı girilir. Sonuçta her değişiklik ve toplam için yıllık tasarruf, azalan kütük, enerji ve CO2; karbon ayak izi ve CBAM önce/sonra; geri ödeme ve ayrı bir kutuda kapasite kazancı görünür.
+
+<p align="center"><img src="docs/gorseller/ekran/senaryo_sayfasi.png" width="720" alt="Senaryo analizi sayfası"></p>
+
+**Ne yaptık, neden:**
+- **Hesap tek yerde:** sayfa Jinja2 şablonu ve düz JavaScript'tir; girdileri `POST /senaryo`'ya gönderir, cevabı gösterir. Tarayıcıda hesap yapılmaz.
+- **Raporla aynı görünüm:** renkler `analiz/renkler.py`'den, Inter fontu servisten gelir; grafik kütüphanesiz SVG'dir. Dış CDN kullanılmaz: fabrika iç ağında internet olmayabilir.
+- **Rapordan bağlantı:** raporun 1. sayfasında ve e-postada, yönetici değerlendirmesinin altında sayfaya bağlantı vardır. Üst sınırı aşan bir sebep varsa sayfa o sebep %50 azalmış olarak açılır (`?tur=sebep&sebep_id=7&oran=0.5&bitis=2026-03-11`). Taban vardiya tarihine sabittir: eski bir vardiyanın raporu yeniden üretildiğinde de sayfa raporun anlattığı dönemi gösterir.
+- **Bağlantı adresi** `SERVIS_ADRESI` ortam değişkeninden okunur (varsayılan `http://localhost:8000`). E-postadaki bağlantının yöneticinin bilgisayarında açılması için iç ağdaki sunucu adı ya da IP yazılmalıdır.
+- **Kimlik doğrulama yok:** sayfa ve API iç ağ için tasarlandı; internete açılmamalıdır.
+
+**v2.1 değişiklik notu:** `/senaryo` isteğinde yalnızca `bitis` verilirse taban artık "bitişe kadarki son 120 vardiya"dır (v2.0'da verinin başından bitişe kadardı); fiyat tarihi verilmezse `bitis` olur.
+
 ## Rapor tasarımı
 
 Raporun tasarımında izlenen ilkeler:
@@ -269,7 +285,7 @@ Gerekenler: Docker ve Docker Compose. Veri üreteci ve testler için Python 3.14
 ```bash
 git clone https://github.com/yesilyurteness/fire-analizi-raporlama.git
 cd fire-analizi-raporlama
-cp .env.example .env          # POSTGRES_PASSWORD'ü değiştirin; TESIS_ADI isteğe bağlı
+cp .env.example .env          # POSTGRES_PASSWORD'ü değiştirin; TESIS_ADI ve SERVIS_ADRESI isteğe bağlı
 
 # 1. Veritabanı, migrasyonlar ve analiz servisi
 docker compose up -d --build postgres migrasyon analiz
@@ -305,6 +321,7 @@ Invoke-RestMethod -Method Post -Uri http://localhost:8000/vardiya-raporu `
 - **Migrasyon:** `migrasyon` servisi tek seferliktir. `docker compose ps -a` çıktısındaki "Exited (0)" normaldir.
 - **PDF'ler** `raporlar/cikti/` klasörüne yazılır.
 - **API deneme sayfası:** `http://localhost:8000/docs`.
+- **Senaryo analizi sayfası:** `http://localhost:8000/senaryo-analizi`.
 - **Servisi kullanmadan tek bir vardiyanın raporu:** `python -m analiz.rapor 20260311-gunduz`. Windows'ta WeasyPrint için Pango gerekir (MSYS2).
 
 **n8n:**
@@ -332,8 +349,9 @@ analiz/                 analiz servisi
   rapor_verisi.py         raporun bütün verisi
   grafikler.py, rapor.py  matplotlib, Jinja2, WeasyPrint
   eposta.py               e-posta konusu ve gövdesi
-  servis.py               FastAPI: /vardiya-raporu, /senaryo
-  sablonlar/              rapor ve e-posta şablonları, Inter fontu
+  servis.py               FastAPI: /vardiya-raporu, /senaryo, /senaryo/secenekler, /senaryo-analizi
+  sablonlar/              rapor, e-posta ve senaryo sayfası şablonları, Inter fontu
+  statik/                 senaryo sayfasının JavaScript'i ve CSS'i
 veri_uretici/uret.py    sentetik veri üreteci
 veritabani/             başlangıç şeması, migrasyonlar, uygulayıcı
 n8n/                    akış dosyası
@@ -342,7 +360,7 @@ docs/                   ayrıntılı belgeler, görseller, görsel üretim scrip
 ```
 
 **Testler:**
-- **Kapsam:** 219 test, `python -m pytest`. Hiçbiri veritabanı istemez; servis testleri veritabanı fonksiyonlarını sahteleriyle değiştirir.
+- **Kapsam:** 260 test, `python -m pytest`. Hiçbiri veritabanı istemez; servis testleri veritabanı fonksiyonlarını sahteleriyle değiştirir.
 - **Yaklaşım:** her hesabın elle hesaplanmış bir örneği vardır. Kütle ve enerji dengeleri bütün dönemde kontrol edilir. Rapor testleri gerçek PDF üretip sayfa sayısını, sayfa altındaki boşluğu ve kutu metinlerinin taşmadığını ölçer.
 - **CI** (GitHub Actions) iki iş çalıştırır:
   - Ubuntu'da bütün testler;
@@ -359,11 +377,13 @@ docs/                   ayrıntılı belgeler, görseller, görsel üretim scrip
 - **Toplam kontrol grafiği rota karmasına duyarlıdır** (bkz. Bulgular); düzeltmesi v3'te.
 - **Hata bildirimi:** servis hata verirse e-posta gitmez, hata n8n'in çalışma geçmişinde görünür. Ayrı bir hata bildirimi e-postası henüz yok. Hata veren vardiya atlanmaz, sonraki çağrıda yeniden denenir.
 - **Geri ödeme hesabı iskontosuzdur;** paranın zaman değeri dahil değildir.
+- **Kimlik doğrulama yok:** servis ve senaryo sayfası iç ağ için tasarlandı.
 
 | Sürüm | Soru | Durum |
 |---|---|---|
 | v1 | Ne oldu? Fire tespiti ve otomatik vardiya raporu | `v1.0` |
-| v2 | Bunun bedeli ne? TL, enerji, CO2, senaryo | bu sürüm |
+| v2 | Bunun bedeli ne? TL, enerji, CO2, senaryo | `v2.0` |
+| v2.1 | Senaryo analizi sayfası, rapordan ve e-postadan bağlantı | bu sürüm |
 | v3 | Neden oldu? Proses verisi, ML ile fire tahmini, OEE, karmaya göre düzeltilmiş kontrol grafiği | planlandı |
 | v4 | Ne yapmalıyız? Onaylı öneri akışı, aksiyon takibi, Monte Carlo, NPV | planlandı |
 

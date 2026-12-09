@@ -350,8 +350,8 @@
     "kaynak": "senaryo.senaryo_hesapla: taban"
   },
   "test_sayisi": {
-    "deger": 219,
-    "metin": "219",
+    "deger": 260,
+    "metin": "260",
     "kaynak": "python -m pytest --collect-only -q"
   }
 }
