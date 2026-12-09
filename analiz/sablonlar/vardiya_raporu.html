@@ -66,6 +66,9 @@
   /* Yönetici değerlendirmesi: her cümle ayrı satırda, gövde metninden biraz büyük. */
   .degerlendirme ol { margin: 2pt 0 0 0; padding-left: 13pt; font-size: 9.5pt; line-height: 1.4; }
   .degerlendirme li { margin-bottom: 2pt; }
+  /* Senaryo sayfasına bağlantı: tek satır, PDF'te tıklanabilir. */
+  .senaryo-baglantisi { margin: 3pt 0 0 0; font-size: 8.5pt; white-space: nowrap; }
+  .senaryo-baglantisi a { color: {{ renk.vurgu }}; text-decoration: none; }
   h2 { font-size: 11.5pt; font-weight: 600; margin: 0 0 3pt 0; }
   h2 .h2-not { font-size: 8pt; font-weight: 400; color: {{ renk.ana_veri }}; }
 
@@ -236,6 +239,7 @@
 <ol>
   {% for cumle in yonetici_degerlendirmesi %}<li>{{ cumle }}</li>{% endfor %}
 </ol>
+<p class="senaryo-baglantisi"><a href="{{ senaryo_baglantisi.url }}">{{ senaryo_baglantisi.metin }}</a></p>
 </section>
 
 <div class="sayfa-basligi">{{ sayfa_basliklari[1] }}</div>

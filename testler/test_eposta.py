@@ -23,6 +23,7 @@ GECMISSIZ = "ilk vardiya (tek noktalı grafik)"   # 1 Ocak gündüz
 @pytest.fixture(autouse=True)
 def varsayilan_tesis(monkeypatch):
     monkeypatch.delenv("TESIS_ADI", raising=False)
+    monkeypatch.delenv("SERVIS_ADRESI", raising=False)
 
 
 def eposta(ad):
@@ -100,7 +101,9 @@ def test_alarmli_govde_sirasi_ve_icerigi():
         "- Kontrol dışı sebep sayısı: 1\n\n"
         "Yönetici değerlendirmesi\n"
         + "".join(f"{i}. {c}\n" for i, c in enumerate(veri["yonetici_degerlendirmesi"], 1))
-        + "\nRapor 4 sayfadır: 1. Vardiya özeti, 2. Sapma analizi, "
+        + "\nBu sebebi azaltmanın yıllık etkisini görmek için: senaryo analizi →\n"
+        "http://localhost:8000/senaryo-analizi?tur=sebep&sebep_id=1&oran=0.5&bitis=2026-01-11\n"
+        "\nRapor 4 sayfadır: 1. Vardiya özeti, 2. Sapma analizi, "
         "3. Maliyet ayrıntısı ve yöntem, 4. Kaynaklar.\n\n"
         f"--\n{IMZA}\n"
     )
@@ -140,7 +143,9 @@ def test_yasak_ifadeler_yok(ad):
 def test_html_ve_duz_metin_ayni_bilgi(ad):
     e = eposta(ad)
     gorunen = duz(e["html"])
-    satirlar = [s.strip() for s in e["metin"].splitlines() if s.strip() and s.strip() != "--"]
+    # Bağlantı adresi düz metinde ayrı satırda, HTML'de görünen metin değil href (ayrı testte).
+    satirlar = [s.strip() for s in e["metin"].splitlines()
+                if s.strip() and s.strip() != "--" and not s.startswith("http")]
 
     # Düz metnin her satırı (madde ve numara işaretleri hariç) HTML'de, aynı sırayla.
     konum = 0
@@ -150,6 +155,24 @@ def test_html_ve_duz_metin_ayni_bilgi(ad):
     # HTML'de düz metinde olmayan bir şey yok: uzunlukları (işaretler hariç) eşit.
     duz_metin = " ".join(re.sub(r"^(- |\d+\. )", "", s) for s in satirlar)
     assert len(gorunen) == len(" ".join(duz_metin.split()))
+
+
+@pytest.mark.parametrize("ad, adres, metin", [
+    (ALARMLI, "?tur=sebep&sebep_id=1&oran=0.5&bitis=2026-01-11",
+     "Bu sebebi azaltmanın yıllık etkisini görmek için: senaryo analizi →"),
+    (ALARMSIZ, "?bitis=2026-01-11", "Fire azaltma senaryolarını denemek için: senaryo analizi →"),
+    (GECMISSIZ, "?bitis=2026-01-01", "Fire azaltma senaryolarını denemek için: senaryo analizi →"),
+])
+def test_senaryo_baglantisi(monkeypatch, ad, adres, metin):
+    monkeypatch.setenv("SERVIS_ADRESI", "http://fire-sunucu:8000/")
+    e = eposta(ad)
+    url = "http://fire-sunucu:8000/senaryo-analizi" + adres
+
+    # Düz metin: değerlendirmenin altında metin, altındaki satırda adres; sayfa rehberinden önce.
+    assert f"\n{metin}\n{url}\n\nRapor 4 sayfadır" in e["metin"]
+    # HTML: aynı metin, aynı adrese bağlantı ("&" HTML'de "&amp;" olarak kaçışlanır).
+    assert f'<a href="{html.escape(url)}" style="color: #0E7490;">{metin}</a>' in e["html"]
+    assert e["html"].index(metin) > e["html"].index("Yönetici değerlendirmesi")
 
 
 def test_html_sade():

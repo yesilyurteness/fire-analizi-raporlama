@@ -16,7 +16,7 @@ SAYFA_SAYISI = 4
 # 1. sayfada üst bilgi ve sayfa başlığı yok, büyük başlık bloğuyla başlar.
 SAYFA_BASLIKLARI = ["Vardiya Fire Raporu", "Sapma analizi", "Maliyet ayrıntısı ve yöntem", "Kaynaklar"]
 PX_MM = 25.4 / 96
-EN_AZ_BOSLUK_MM = 15     # 3. sayfanın altında
+EN_AZ_BOSLUK_MM = 15     # 1. ve 3. sayfanın altında
 GERCEK_EN_FAZLA_KALEM = 10   # gerçek veride bir vardiyadaki en fazla kalem satırı (20260123-gunduz)
 
 # En kalabalık durum: toplam oran + 4 sebep alarmı (2 grafik + tabloda 4 satır).
@@ -223,6 +223,32 @@ def _alt_bosluk_mm(sayfa) -> float:
     son = max(d.position_y + d.margin_height() for c in govde for d in c.descendants()
               if d.element_tag in ("section", "div") and hasattr(d, "margin_height"))
     return (kutu.content_box_y() + kutu.height - son) * PX_MM
+
+
+def test_ilk_sayfada_en_az_15_mm_bosluk():
+    # En kalabalık 1. sayfa: toplam + 4 sebep alarmı (alarm tablosunda 4 satır, özet tablosunda
+    # yapısal + 4 kalem + "Diğer") ve senaryo bağlantısı. Ölçüm (v2.1): 28 mm.
+    sayfalar = belge_olustur(rapor_verisi(*DURUMLAR["toplam + 4 sebep alarmı"])).pages
+    assert len(sayfalar) == SAYFA_SAYISI
+    assert _alt_bosluk_mm(sayfalar[0]) >= EN_AZ_BOSLUK_MM
+
+
+@pytest.mark.parametrize("ad, ust_alarmli", [("alarm yok", False), ("toplam + 1 sebep alarmı", True),
+                                             ("geçmiş yetersiz", False)])
+def test_senaryo_baglantisi_ilk_sayfada_ve_tiklanabilir(monkeypatch, ad, ust_alarmli):
+    monkeypatch.setenv("SERVIS_ADRESI", "http://fire-sunucu:8000")
+    veri = rapor_verisi(*DURUMLAR[ad])
+    baglanti = veri["senaryo_baglantisi"]
+    assert baglanti["url"].startswith("http://fire-sunucu:8000/senaryo-analizi?")
+    assert ("tur=sebep" in baglanti["url"]) == ust_alarmli
+    sayfalar = belge_olustur(veri).pages
+
+    # Metin 1. sayfada, yönetici değerlendirmesinden sonra; başka sayfada yok.
+    ilk = govde_metni(sayfalar[0])
+    assert ilk.index(baglanti["metin"]) > ilk.index("Yönetici değerlendirmesi")
+    assert all(baglanti["metin"] not in govde_metni(s) for s in sayfalar[1:])
+    # PDF'te tıklanabilir dış bağlantı (WeasyPrint: (tür, hedef, dikdörtgen, kutu)).
+    assert [(tur, hedef) for tur, hedef, *_ in sayfalar[0].links] == [("external", baglanti["url"])]
 
 
 def test_ucuncu_sayfada_en_az_15_mm_bosluk():

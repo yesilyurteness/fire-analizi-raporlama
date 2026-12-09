@@ -4,6 +4,9 @@ Veritabanına, dosyaya ve grafik kütüphanesine dokunmaz; yalnızca pandas
 tabloları alır. Bu yüzden küçük örnek verilerle test edilebilir.
 """
 
+import os
+from urllib.parse import urlencode
+
 import pandas as pd
 
 from analiz.bedel_verisi import (
@@ -28,6 +31,42 @@ EN_FAZLA_SEBEP_GRAFIGI = 1        # 2. sayfaya (enerji sapmasıyla) sığması i
                                   # yönetici değerlendirmesindeki sebep, diğerleri alarm tablosunda
 ESIT_ESIGI_ORAN = 0.0005          # 0,05 puandan küçük oran farkları "≈"
 ESIT_ESIGI_KG = 0.005             # %0,5'ten küçük kg değişimleri "≈"
+
+VARSAYILAN_SERVIS_ADRESI = "http://localhost:8000"
+BAGLANTI_AZALMA_ORANI = 0.5       # rapordan açılan senaryoda alarm veren sebebin azalması
+BAGLANTI_METNI_SEBEP = "Bu sebebi azaltmanın yıllık etkisini görmek için: senaryo analizi →"
+BAGLANTI_METNI_GENEL = "Fire azaltma senaryolarını denemek için: senaryo analizi →"
+
+
+# --- Senaryo sayfasına bağlantı ----------------------------------------------------
+
+def servis_adresi() -> str:
+    """SERVIS_ADRESI ortam değişkeni (sondaki "/" atılır); tanımlı değilse ya da boşsa localhost.
+
+    E-postadaki bağlantının yöneticinin bilgisayarında açılması için iç ağdaki sunucu adı ya
+    da IP olmalı; localhost yalnızca servisin çalıştığı bilgisayarda açılır.
+    """
+    return (os.environ.get("SERVIS_ADRESI", "").strip() or VARSAYILAN_SERVIS_ADRESI).rstrip("/")
+
+
+def senaryo_baglantisi(alarmlar: list[dict], tarih) -> dict:
+    """Rapordaki ve e-postadaki senaryo bağlantısı: {"url", "metin"}.
+
+    Öncelikli alarm (yönetici değerlendirmesinin (a) cümlesi ve 2. sayfadaki grafikle aynı
+    sebep) üst sınır aşımıysa sayfa o sebep %50 azalma seçili açılır. Alt sınır altı için
+    "azaltma" anlamsız, toplam oranın sebep karşılığı yok: o durumlarda ve alarm yokken
+    sayfanın varsayılan hâli. Taban her durumda vardiya tarihine sabit (bitis): aynı rapor
+    her üretildiğinde aynı bağlantıyı verir, sayfa raporun anlattığı dönemi gösterir.
+    """
+    parametreler = {}
+    metin = BAGLANTI_METNI_GENEL
+    sirali = oncelikli_alarmlar(alarmlar)
+    if sirali and sirali[0]["yon"] == "ust":
+        parametreler = {"tur": "sebep", "sebep_id": int(sirali[0]["sebep_id"]),
+                        "oran": BAGLANTI_AZALMA_ORANI}
+        metin = BAGLANTI_METNI_SEBEP
+    parametreler["bitis"] = pd.Timestamp(tarih).date().isoformat()
+    return {"url": f"{servis_adresi()}/senaryo-analizi?{urlencode(parametreler)}", "metin": metin}
 
 
 # --- Özet kutuları ---------------------------------------------------------------
@@ -303,4 +342,6 @@ def rapor_verisi_hazirla(
         eylem_cumlesi(veri["yeterli_gecmis"], veri["toplam_yon"], veri["alarmlar"]),
         *kayip_bedeli_cumleleri(kalemler, ayrinti=False),
     ]
+    # Yönetici değerlendirmesinin altındaki bağlantı (rapor ve e-posta aynısını kullanır).
+    veri["senaryo_baglantisi"] = senaryo_baglantisi(veri["alarmlar"], vardiya["tarih"])
     return veri

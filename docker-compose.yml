@@ -54,6 +54,9 @@ services:
       TZ: Europe/Istanbul
       # E-postadaki tesis adı; .env'de tanımlı değilse varsayılan (şifre değil, burada durabilir).
       TESIS_ADI: ${TESIS_ADI:-Alüminyum Ekstrüzyon Tesisi}
+      # Rapordaki ve e-postadaki senaryo sayfası bağlantısının adresi. Yöneticinin bilgisayarında
+      # açılması için iç ağdaki sunucu adı ya da IP olmalı; localhost yalnızca bu bilgisayarda açılır.
+      SERVIS_ADRESI: ${SERVIS_ADRESI:-http://localhost:8000}
     ports:
       - "8000:8000"
     volumes:

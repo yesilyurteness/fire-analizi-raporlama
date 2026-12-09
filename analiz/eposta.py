@@ -85,6 +85,8 @@ def eposta_olustur(veri: dict) -> dict:
                                veri["ekip"]),
         "ozet": ozet_satirlari(veri),
         "degerlendirme": veri["yonetici_degerlendirmesi"],
+        # Rapordaki bağlantının aynısı (rapor_verisi.senaryo_baglantisi).
+        "senaryo_baglantisi": veri["senaryo_baglantisi"],
         "sayfa_rehberi": sayfa_rehberi(),
         "imza": IMZA,
     }

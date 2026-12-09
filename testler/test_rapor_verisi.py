@@ -3,8 +3,11 @@
 import pandas as pd
 import pytest
 
+from datetime import date
+
 from analiz.rapor_verisi import (
-    durum_bandi_olustur, ok_rengi, rapor_verisi_hazirla, yon_belirle,
+    BAGLANTI_METNI_GENEL, BAGLANTI_METNI_SEBEP, durum_bandi_olustur, ok_rengi, rapor_verisi_hazirla,
+    senaryo_baglantisi, servis_adresi, yon_belirle,
 )
 from testler.ornek_veri import DUZENLI, SICRAMALI, ornek_veri
 
@@ -338,3 +341,58 @@ def test_alt_sinir_alarmi_uctan_uca():
                                       "Toz boya – kabarcık olağan dışı düşük, incelenmesi önerilir.")
     assert veri["alarmlar"][0]["fazla_fire_kg"] < 0
     assert veri["alarmlar"][0]["yorum"].endswith("Oran olağan dışı düşük; incelenmesi önerilir.")
+
+
+# --- Senaryo bağlantısı --------------------------------------------------------------
+
+ADRES = "http://localhost:8000/senaryo-analizi"
+TARIH = date(2026, 3, 11)
+
+
+@pytest.fixture
+def varsayilan_adres(monkeypatch):
+    monkeypatch.delenv("SERVIS_ADRESI", raising=False)
+
+
+@pytest.mark.parametrize("deger, beklenen", [
+    (None, "http://localhost:8000"),
+    ("", "http://localhost:8000"),
+    ("http://10.0.0.5:8000/", "http://10.0.0.5:8000"),   # sondaki "/" çift "//" yapmasın
+    (" http://fire-sunucu:8000 ", "http://fire-sunucu:8000"),
+])
+def test_servis_adresi_ortam_degiskeninden(monkeypatch, deger, beklenen):
+    if deger is None:
+        monkeypatch.delenv("SERVIS_ADRESI", raising=False)
+    else:
+        monkeypatch.setenv("SERVIS_ADRESI", deger)
+    assert servis_adresi() == beklenen
+
+
+def test_ust_sinir_alarminda_oncelikli_sebep_secili(varsayilan_adres):
+    # Öncelikli alarm: önce üst sınır aşımı (sıra fazla fireye göre; alt sınır altı önde olsa da).
+    alarmlar = [{"sebep_id": 4, "yon": "alt"}, {"sebep_id": 7, "yon": "ust"}, {"sebep_id": 2, "yon": "ust"}]
+    assert senaryo_baglantisi(alarmlar, TARIH) == {
+        "url": f"{ADRES}?tur=sebep&sebep_id=7&oran=0.5&bitis=2026-03-11", "metin": BAGLANTI_METNI_SEBEP}
+
+
+@pytest.mark.parametrize("alarmlar", [
+    [],                                   # alarm yok ya da yalnızca toplam oran alarmı
+    [{"sebep_id": 4, "yon": "alt"}],      # yalnızca alt sınır altı: "azaltma" anlamsız
+])
+def test_ust_sinir_alarmi_yoksa_varsayilan_sayfa(varsayilan_adres, alarmlar):
+    assert senaryo_baglantisi(alarmlar, TARIH) == {
+        "url": f"{ADRES}?bitis=2026-03-11", "metin": BAGLANTI_METNI_GENEL}
+
+
+def test_bitis_vardiya_tarihi_timestamp_de_olabilir(varsayilan_adres):
+    assert senaryo_baglantisi([], pd.Timestamp("2026-03-11"))["url"].endswith("?bitis=2026-03-11")
+
+
+def test_rapor_verisinde_baglanti(varsayilan_adres):
+    # Örnek veride son vardiyada sebep 1 (Toz boya – kabarcık) sıçrar; 11 Ocak.
+    alarmli = rapor(21)["senaryo_baglantisi"]
+    assert alarmli["url"] == f"{ADRES}?tur=sebep&sebep_id=1&oran=0.5&bitis=2026-01-11"
+    alarmsiz = rapor(21, {1: DUZENLI, 2: DUZENLI})["senaryo_baglantisi"]
+    assert alarmsiz["url"] == f"{ADRES}?bitis=2026-01-11"
+    # Geçmiş yetersizken de bağlantı var (varsayılan sayfa).
+    assert rapor(0)["senaryo_baglantisi"]["url"] == f"{ADRES}?bitis=2026-01-01"

@@ -8,6 +8,9 @@ Vardiya özeti
 Yönetici değerlendirmesi
 {% for cumle in degerlendirme %}{{ loop.index }}. {{ cumle }}
 {% endfor %}
+{{ senaryo_baglantisi.metin }}
+{{ senaryo_baglantisi.url }}
+
 {{ sayfa_rehberi }}
 
 --
