@@ -13,7 +13,8 @@ import pytest
 
 from analiz.bedel_verisi import vardiya_bedelleri
 from analiz.senaryo import (
-    KAPASITE_ACIKLAMASI, GecersizIstek, degisiklikleri_dogrula, senaryo_hesapla, taban_vardiyalarini_sec,
+    KAPASITE_ACIKLAMASI, GecersizIstek, degisiklikleri_dogrula, senaryo_hesapla, senaryo_secenekleri,
+    taban_vardiyalarini_sec,
 )
 from testler.test_kutle_akisi import ORNEK_ROTALAR, ORNEK_SEBEPLER, ornek
 from testler.test_parametreler import migrasyon_parametreleri
@@ -167,6 +168,15 @@ def test_fiyat_tarihi_enerjiyi_degistirir_net_malzemeyi_degil():
     assert sonra["elektrik_kwh"] == pytest.approx(once["elektrik_kwh"])
 
 
+def test_fiyat_tarihi_verilmezse_bitis():
+    # Taban vardiyası 3 Nisan; bitis 4 Nisan (cumartesi, vardiya yok, zam günü). Fiyat tarihi
+    # tabanın son vardiyası değil bitis olur: zamlı fiyat.
+    s = senaryo([YAPISAL], bitis=date(2026, 4, 4))
+    assert s["taban"]["bitis"] == date(2026, 4, 3)
+    assert s["taban"]["fiyat_tarihi"] == date(2026, 4, 4)
+    assert s["toplam"]["yillik"]["elektrik_tl"] == pytest.approx(3375 * 4.232)
+
+
 def test_tasarruf_yoksa_geri_odeme_yok():
     # Kürleme: geçerli aşama ama örnek vardiyada firesi yok.
     sebepler = pd.concat([SEBEPLER, pd.DataFrame(
@@ -217,10 +227,63 @@ def test_taban_zaman_sirasi_ve_son_n():
 def test_taban_tarih_araligi():
     assert taban_vardiyalarini_sec(VARDIYALAR, baslangic=date(2026, 1, 2)) == [
         "20260102-gunduz", "20260102-gece"]
-    assert taban_vardiyalarini_sec(VARDIYALAR, bitis=date(2026, 1, 1)) == [
+    assert taban_vardiyalarini_sec(VARDIYALAR, baslangic=date(2026, 1, 1), bitis=date(2026, 1, 1)) == [
         "20260101-gunduz", "20260101-gece"]
     with pytest.raises(GecersizIstek, match="vardiya yok"):
         taban_vardiyalarini_sec(VARDIYALAR, baslangic=date(2026, 2, 1))
+
+
+def test_yalnizca_bitis_bitise_kadarki_son_n_vardiya():
+    # v2.1: yalnızca bitis verilirse "bitis'e kadarki son N", baştan bitis'e kadar değil.
+    assert taban_vardiyalarini_sec(VARDIYALAR, bitis=date(2026, 1, 2), son_vardiya_sayisi=2) == [
+        "20260102-gunduz", "20260102-gece"]
+    assert taban_vardiyalarini_sec(VARDIYALAR, bitis=date(2026, 1, 1), son_vardiya_sayisi=1) == [
+        "20260101-gece"]
+
+
+def test_bitisten_once_az_vardiya_varsa_hepsi_alinir():
+    # Verinin başına yakın bir bitiş: N'den az vardiya var, hata yok, eldekilerin hepsi.
+    assert taban_vardiyalarini_sec(VARDIYALAR, bitis=date(2026, 1, 1), son_vardiya_sayisi=120) == [
+        "20260101-gunduz", "20260101-gece"]
+    with pytest.raises(GecersizIstek, match="vardiya yok"):
+        taban_vardiyalarini_sec(VARDIYALAR, bitis=date(2025, 12, 31))
+
+
+# --- Seçenekler (senaryo sayfası) ------------------------------------------------------------
+
+def test_secenekler_listeleri_proses_sirasiyla():
+    # Sebepler sebep_id sırasıyla (girdi karışık), aşamalar ilk göründükleri sırayla ve tekil.
+    sebepler = pd.DataFrame({"sebep_id": [3, 1, 2], "asama": ["Toz boya", "Pres", "Pres"],
+                             "sebep_adi": ["kabarcık", "kalıp izi", "boyut dışı"]})
+    s = senaryo_secenekleri(VARDIYALAR, sebepler)
+
+    assert s["asamalar"] == ["Pres", "Toz boya"]
+    assert s["sebepler"] == [
+        {"sebep_id": 1, "asama": "Pres", "sebep_adi": "kalıp izi", "etiket": "Pres – kalıp izi"},
+        {"sebep_id": 2, "asama": "Pres", "sebep_adi": "boyut dışı", "etiket": "Pres – boyut dışı"},
+        {"sebep_id": 3, "asama": "Toz boya", "sebep_adi": "kabarcık", "etiket": "Toz boya – kabarcık"},
+    ]
+    assert s["veri_araligi"] == {"baslangic": date(2026, 1, 1), "bitis": date(2026, 1, 2)}
+    assert (s["tam_taban_vardiya_sayisi"], s["kisa_taban_esigi"]) == (120, 20)
+
+
+def test_secenekler_varsayilan_taban():
+    # Tarihsiz: son 120 (burada eldeki 4 vardiyanın hepsi), fiyat tarihi son vardiya.
+    assert senaryo_secenekleri(VARDIYALAR, SEBEPLER)["varsayilan_taban"] == {
+        "baslangic": date(2026, 1, 1), "bitis": date(2026, 1, 2), "vardiya_sayisi": 4,
+        "fiyat_tarihi": date(2026, 1, 2)}
+    # Yalnızca bitis: o tarihe kadarki vardiyalar, fiyat tarihi bitis.
+    assert senaryo_secenekleri(VARDIYALAR, SEBEPLER, bitis=date(2026, 1, 1))["varsayilan_taban"] == {
+        "baslangic": date(2026, 1, 1), "bitis": date(2026, 1, 1), "vardiya_sayisi": 2,
+        "fiyat_tarihi": date(2026, 1, 1)}
+
+
+def test_secenekler_tabani_senaryo_tabaniyla_ayni():
+    # Sayfa kutularını bu değerlerle doldurur; aynı bitis'le /senaryo aynı tabanı kullanmalı.
+    bitis = date(2026, 4, 4)
+    taban = senaryo_secenekleri(VARDIYA, SEBEPLER, bitis=bitis)["varsayilan_taban"]
+    s = senaryo([YAPISAL], bitis=bitis)["taban"]
+    assert {k: s[k] for k in taban} == taban
 
 
 # --- Bütün dönem (sentetik veri) -------------------------------------------------------------

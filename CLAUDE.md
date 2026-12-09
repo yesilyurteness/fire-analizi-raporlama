@@ -46,7 +46,7 @@ v1 bu sırayla tamamlandı. v2 ve sonrası: `YOL_HARITASI.md`.
 
 ## Durum ve alınan kararlar
 
-**v1 tamamlandı** (`v1.0` etiketi). **v2 başladı** (kapsam: `YOL_HARITASI.md`). Rota adımı tamamlandı: migration 003–005, veri rotalı olarak yeniden üretildi, v1 iddiaları yeni veride yeniden doğrulandı. Enerji/CO2 (7), maliyet (8), rapor entegrasyonu (9), senaryo/ROI (10), rapor tasarım turu (11), e-posta (12) ve README (13) tamamlandı. API düzeltmesi (14) tamamlandı. Sırada kullanıcının ekran görüntüleri (`docs/gorseller/ekran/`); sonra 12–14 hepsi birlikte commit edilecek (commit mesajı o zaman önerilir).
+**v1 tamamlandı** (`v1.0` etiketi). **v2 tamamlandı ve push edildi** (kapsam: `YOL_HARITASI.md`; adımlar: rota, enerji/CO2 (7), maliyet (8), rapor entegrasyonu (9), senaryo/ROI (10), rapor tasarım turu (11), e-posta (12), README ve belgeler (13), API düzeltmesi (14)). n8n akışı "v2.0" sürüm adıyla yayında; CI yeşil, `v2.0` etiketi atıldı. **Şimdi:** v2.1 (senaryo analizi web sayfası ve rapordan bağlantı; plan onaylı, A/B/C gruplarıyla). **Bekleyen:** isteğe bağlı GitHub Release notu ve LinkedIn paylaşımı. **Sonra:** README'nin genel sadeleştirmesi (ayrı iş), v3 planlaması (`YOL_HARITASI.md`).
 
 v2 kararları:
 
@@ -122,7 +122,7 @@ v1 kararları ve gerekçeleri:
 
 - **Akışı içe aktarırken:** n8n → Import from File; SMTP credential'ını yeniden oluştur (sunucu, port, kullanıcı, uygulama şifresi) ve Send Email düğümünde seç (dosyadaki credential kimliği başka kurulumda geçersizdir); From/To'ya gerçek adresleri gir; akışı publish et.
 - **README güncel (13. adım):** README ve `docs/` değişikliği yine kullanıcı onayıyla. Sayı değişirse önce `python docs/gorselleri_uret.py` (requirements-docs.txt), sonra README'deki sayılar `sayilar.json`'a göre güncellenir.
-- **n8n v2 bitene kadar kapalı:** çalıştırma komutu `docker compose up -d --build postgres migrasyon analiz`. Zamanlayıcı açılırsa sıradaki vardiyaları raporlayıp `vardiya_raporlari`'na yazar.
+- **n8n yayında:** akış "v2.0" sürüm adıyla yayınlandı; zamanlayıcı 08:00 ve 20:00'de sıradaki vardiyayı raporlayıp `vardiya_raporlari`'na yazar. Yalnızca veritabanı ve servis için: `docker compose up -d --build postgres migrasyon analiz`.
 - **v1 verisi ve raporları:** yedek `$HOME\yedekler\erp_v1_veri.dump` (repo dışında, silinmez); v1 PDF'leri `raporlar/cikti_v1/` (git dışı).
 - **Çalıştırma:** `docker compose up -d --build`; arayüzler `localhost:8000/docs` ve `localhost:5678`. `migrasyon` için `docker compose ps -a`'da "Exited (0)" normaldir; logu `docker compose logs migrasyon`. Konteyner açıkken bilgisayarda ayrıca uvicorn başlatılırsa 8000 portu çakışır.
 - **Windows geliştirme ortamı:** WeasyPrint için MSYS2 + Pango kurulu, `WEASYPRINT_DLL_DIRECTORIES` (`C:\msys64\mingw64\bin`) tanımlı. Testler: `python -m pytest`; örnek rapor: `python -m analiz.rapor 20260310-gunduz` (çıktı `raporlar/cikti/`); servis: `uvicorn analiz.servis:uygulama` (deneme sayfası `/docs`). Veri üreteci `vardiya_raporlari`'nı boşaltır (eski raporlar eski veriyle üretilmişti); `python -m analiz.rapor` tabloya yazmaz, yalnızca servis yazar.

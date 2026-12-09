@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Senaryo analizi – Fire azaltmanın yıllık etkisi</title>
+<style>
+  /* Renkler raporla aynı kaynaktan (analiz/renkler.py). */
+  :root {
+  {%- for ad, renk in renkler.items() %}
+    --{{ ad | replace("_", "-") }}: {{ renk }};
+  {%- endfor %}
+  }
+</style>
+<link rel="stylesheet" href="/statik/senaryo_analizi.css">
+</head>
+<body>
+<header>
+  <h1>Senaryo analizi</h1>
+  <p class="alt-baslik">Fire azaltmanın yıllık etkisi · {{ tesis_adi }}</p>
+</header>
+
+{% if uyari %}<p class="uyari" id="uyari">{{ uyari }}</p>{% endif %}
+
+<form id="form" novalidate>
+  <section class="bolum">
+    <h2>Taban dönem ve fiyatlar</h2>
+    <div class="satir">
+      <label>Başlangıç <input type="date" id="baslangic" required></label>
+      <label>Bitiş <input type="date" id="bitis" required></label>
+      <label>Fiyat tarihi <input type="date" id="fiyat_tarihi" required></label>
+      <button type="button" id="varsayilan_taban" class="ikincil">Bitişe kadarki son 120 vardiya</button>
+    </div>
+  </section>
+
+  <section class="bolum">
+    <h2>Değişiklikler</h2>
+    <div id="degisiklikler"></div>
+    <button type="button" id="degisiklik_ekle" class="ikincil">+ Değişiklik ekle</button>
+  </section>
+
+  <section class="bolum">
+    <div class="satir">
+      <label>Yatırım tutarı (isteğe bağlı, TL)
+        <input type="text" id="yatirim" inputmode="numeric" placeholder="ör. 500.000"></label>
+      <button type="submit" id="hesapla">Hesapla</button>
+    </div>
+    <p class="hata" id="hata" hidden></p>
+  </section>
+</form>
+
+<section id="sonuc" hidden>
+  <section class="bolum">
+    <h2>Yıllık etki</h2>
+    <p class="kisa-taban" id="kisa_taban_uyarisi" hidden></p>
+    <table id="sonuc_tablosu">
+      <thead>
+        <tr>
+          <th>Kalem</th><th class="sayi">Azalma</th><th class="sayi">Değişken tasarruf, TL</th>
+          <th class="sayi">Değişken kaybın payı</th><th class="sayi">Azalan kütük, t</th>
+          <th class="sayi">Elektrik, kWh</th><th class="sayi">Doğalgaz, kWh</th>
+          <th class="sayi">CO2 tesis içi, t</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+      <tfoot></tfoot>
+    </table>
+    <p class="dipnot">Yıllık değerler. Değişken kaybın payı: tasarrufun taban dönemdeki yıllık değişken kayba oranı.</p>
+  </section>
+
+  {# Tek değişiklikte tabloyu tekrar ettiği için yalnızca 2 ve daha fazla değişiklikte görünür. #}
+  <section class="bolum" id="grafik_bolumu" hidden>
+    <h2>Kalemlere göre değişken tasarruf</h2>
+    <div id="grafik"></div>
+  </section>
+
+  <div class="kutular">
+    <section class="kutu">
+      <h2>Karbon ve CBAM</h2>
+      <table id="karbon_tablosu">
+        <thead><tr><th>kg CO2-eşd. / kg sağlam ürün</th><th class="sayi">Önce</th>
+          <th class="sayi">Sonra</th><th class="sayi">Değişim</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </section>
+    <section class="kutu">
+      <h2>Yatırım</h2>
+      <div id="yatirim_sonucu"></div>
+    </section>
+  </div>
+
+  <section class="kutu kapasite">
+    <h2>Kapasite kazancı <span class="etiket">değişken tasarrufla toplanmaz</span></h2>
+    <p class="kapasite-tutari" id="kapasite_tutari"></p>
+    <p class="dipnot" id="kapasite_aciklamasi"></p>
+  </section>
+</section>
+
+<section class="notlar">
+  <h2>Notlar</h2>
+  <ul id="notlar">
+    <li>Sonuç taban döneme ve fiyat tarihine bağlıdır: taban dönemin vardiya başına ortalaması yıllık vardiya sayısıyla çarpılır; başka bir dönem başka bir sonuç verir.</li>
+  </ul>
+</section>
+
+{# Seçenekler ve URL'den gelen ön seçim; JavaScript buradan okur. tojson metni <script> içinde güvenli kaçışlar. #}
+<script type="application/json" id="baslangic_durumu">{{ baslangic_durumu | tojson }}</script>
+<script src="/statik/senaryo_analizi.js"></script>
+</body>
+</html>

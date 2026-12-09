@@ -5,6 +5,8 @@ testler veritabanına dokunmaz, gerçek PDF üretmez.
 """
 
 import base64
+import json
+import re
 
 import pandas as pd
 import pytest
@@ -121,6 +123,90 @@ def senaryo_verisi(monkeypatch):
 
 def senaryo_istegi(govde):
     return TestClient(servis.uygulama).post("/senaryo", json=govde)
+
+
+def test_secenekler_uc_noktasi(senaryo_verisi):
+    istemci = TestClient(servis.uygulama)
+    cevap = istemci.get("/senaryo/secenekler")
+    assert cevap.status_code == 200
+    govde = cevap.json()
+    assert govde["asamalar"] == ["Pres", "Kesme", "Toz boya", "Eloksal", "Paketleme"]
+    assert govde["sebepler"][2] == {"sebep_id": 3, "asama": "Toz boya", "sebep_adi": "kabarcık",
+                                    "etiket": "Toz boya – kabarcık"}
+    assert govde["varsayilan_taban"] == {"baslangic": "2026-04-03", "bitis": "2026-04-03",
+                                         "vardiya_sayisi": 1, "fiyat_tarihi": "2026-04-03"}
+
+    # bitis verilirse fiyat tarihi bitis; öncesinde vardiya yoksa 422, biçim hatası da 422.
+    assert istemci.get("/senaryo/secenekler?bitis=2026-04-04").json()["varsayilan_taban"][
+        "fiyat_tarihi"] == "2026-04-04"
+    assert istemci.get("/senaryo/secenekler?bitis=2026-04-02").status_code == 422
+    assert istemci.get("/senaryo/secenekler?bitis=11-03-2026").status_code == 422
+
+
+def sayfa(adres):
+    """GET /senaryo-analizi...: (cevap, sayfaya gömülü başlangıç durumu ya da None)."""
+    cevap = TestClient(servis.uygulama).get(adres)
+    eslesme = re.search(r'id="baslangic_durumu">(.*?)</script>', cevap.text, re.S)
+    return cevap, json.loads(eslesme.group(1)) if eslesme else None
+
+
+def test_senaryo_sayfasi_200_ve_varsayilan_hali(senaryo_verisi):
+    cevap, durum = sayfa("/senaryo-analizi")
+
+    assert cevap.status_code == 200
+    assert cevap.headers["content-type"].startswith("text/html")
+    assert '<link rel="stylesheet" href="/statik/senaryo_analizi.css">' in cevap.text
+    assert '<script src="/statik/senaryo_analizi.js"></script>' in cevap.text
+    assert "http://" not in cevap.text and "https://" not in cevap.text   # dış kaynak (CDN) yok
+    assert durum["on_secim"] is None
+    assert durum["secenekler"]["varsayilan_taban"]["bitis"] == "2026-04-03"
+    assert servis.SECIM_BULUNAMADI not in cevap.text
+    # Renkler raporla aynı kaynaktan.
+    assert f"--kritik: {servis.RENKLER['kritik']};" in cevap.text
+    assert f"--ana-veri: {servis.RENKLER['ana_veri']};" in cevap.text
+    assert f"--dikkat-zemin: {servis.RENKLER['dikkat_zemin']};" in cevap.text   # kısa taban uyarısı
+    # Kısa taban uyarısı ve grafik bölümü başta gizli; JavaScript sonuca göre açar.
+    assert '<p class="kisa-taban" id="kisa_taban_uyarisi" hidden></p>' in cevap.text
+    assert '<section class="bolum" id="grafik_bolumu" hidden>' in cevap.text
+
+
+@pytest.mark.parametrize("adres", ["/statik/senaryo_analizi.js", "/statik/senaryo_analizi.css",
+                                   "/yazi-tipleri/Inter-Regular.ttf", "/yazi-tipleri/Inter-SemiBold.ttf"])
+def test_statik_dosyalar_servisten(adres):
+    assert TestClient(servis.uygulama).get(adres).status_code == 200
+
+
+@pytest.mark.parametrize("sorgu, beklenen", [
+    ("tur=sebep&sebep_id=3&oran=0.5", {"tur": "sebep", "sebep_id": 3, "azalma_orani": 0.5}),
+    ("tur=asama&ad=Toz%20boya&oran=0.2", {"tur": "asama", "ad": "Toz boya", "azalma_orani": 0.2}),
+    ("tur=yapisal&oran=1", {"tur": "yapisal", "azalma_orani": 1.0}),
+    ("tur=yapisal", {"tur": "yapisal", "azalma_orani": 0.5}),                  # oran varsayılanı %50
+    ("tur=yapisal&oran=0.33", {"tur": "yapisal", "azalma_orani": 0.35}),       # kaydırıcı adımına (%5)
+])
+def test_url_parametreleriyle_on_secim(senaryo_verisi, sorgu, beklenen):
+    cevap, durum = sayfa(f"/senaryo-analizi?{sorgu}")
+    assert cevap.status_code == 200
+    assert durum["on_secim"] == beklenen
+
+
+def test_bitis_parametresi_tabani_ve_fiyat_tarihini_doldurur(senaryo_verisi):
+    _, durum = sayfa("/senaryo-analizi?tur=sebep&sebep_id=3&oran=0.5&bitis=2026-04-04")
+    assert durum["secenekler"]["varsayilan_taban"] == {
+        "baslangic": "2026-04-03", "bitis": "2026-04-03", "vardiya_sayisi": 1, "fiyat_tarihi": "2026-04-04"}
+
+
+@pytest.mark.parametrize("sorgu", ["tur=sebep&sebep_id=99", "tur=asama&ad=Yok", "tur=sebep"])
+def test_bilinmeyen_secim_varsayilan_sayfa_ve_uyari(senaryo_verisi, sorgu):
+    cevap, durum = sayfa(f"/senaryo-analizi?{sorgu}")
+    assert cevap.status_code == 200
+    assert durum["on_secim"] is None
+    assert servis.SECIM_BULUNAMADI in cevap.text
+
+
+@pytest.mark.parametrize("sorgu", ["tur=sebep&sebep_id=3&oran=2", "tur=yapisal&oran=0.01",
+                                   "tur=bilinmeyen", "bitis=2026-04-02"])
+def test_hatali_sayfa_parametresi_422(senaryo_verisi, sorgu):
+    assert TestClient(servis.uygulama).get(f"/senaryo-analizi?{sorgu}").status_code == 422
 
 
 def test_senaryo_basarili(senaryo_verisi):

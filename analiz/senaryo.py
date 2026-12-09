@@ -26,6 +26,8 @@ from analiz.bedel_verisi import vardiya_bedelleri
 from analiz.enerji_emisyon import _deger
 
 VARSAYILAN_TABAN_VARDIYA_SAYISI = 120   # ≈ 3 ay (günde 2 vardiya, hafta içi)
+# Bundan kısa tabanda sayfa uyarı notu gösterir (hesap yapılır; kontrol grafiğindeki eşikle aynı).
+KISA_TABAN_ESIGI = 20
 GERI_ERGITME = "Geri ergitme"
 YAPISAL_KALEM = "Yapısal fire"
 TURLER = ("yapisal", "asama", "sebep")
@@ -62,24 +64,59 @@ def taban_vardiyalarini_sec(
 ) -> list[str]:
     """Taban dönemin vardiya kodları, zaman sırasıyla (tarih, sonra gündüz/gece).
 
-    baslangic ya da bitis verilirse o aralık (iki uç dahil; verilmeyen uç açık), ikisi de
-    verilmezse son `son_vardiya_sayisi` vardiya.
+    - İkisi de verilmezse: son `son_vardiya_sayisi` vardiya.
+    - Yalnızca bitis verilirse: bitis'e kadarki (dahil) son `son_vardiya_sayisi` vardiya.
+      Öncesinde daha az vardiya varsa eldekilerin hepsi (hata yok). Vardiya raporundaki
+      bağlantı tabanı vardiya tarihine sabitler: aynı rapor her üretildiğinde aynı taban.
+    - baslangic verilirse: aralık (iki uç dahil; bitis verilmediyse sona kadar).
     """
     tarih = pd.to_datetime(vardiyalar["tarih"])
     sirali = (vardiyalar.assign(_tarih=tarih, _tip=(vardiyalar["vardiya_tipi"] != "gunduz").astype(int))
               .sort_values(["_tarih", "_tip"], kind="stable"))
-    if baslangic is None and bitis is None:
-        secilen = sirali.tail(son_vardiya_sayisi)
+    if bitis is not None:
+        sirali = sirali[sirali["_tarih"] <= pd.Timestamp(bitis)]
+    if baslangic is None:
+        secilen = sirali.tail(son_vardiya_sayisi)   # eldeki satır azsa hepsi
     else:
-        maske = pd.Series(True, index=sirali.index)
-        if baslangic is not None:
-            maske &= sirali["_tarih"] >= pd.Timestamp(baslangic)
-        if bitis is not None:
-            maske &= sirali["_tarih"] <= pd.Timestamp(bitis)
-        secilen = sirali[maske]
+        secilen = sirali[sirali["_tarih"] >= pd.Timestamp(baslangic)]
     if secilen.empty:
         raise GecersizIstek("Taban dönemde vardiya yok.")
     return secilen["vardiya_kodu"].tolist()
+
+
+def varsayilan_fiyat_tarihi(taban_tarihleri: pd.Series, bitis: date | None) -> date:
+    """fiyat_tarihi verilmediyse: bitis, o da yoksa taban dönemin son vardiyasının tarihi."""
+    return bitis if bitis is not None else taban_tarihleri.iloc[-1].date()
+
+
+def senaryo_secenekleri(vardiyalar: pd.DataFrame, kusur_sebepleri: pd.DataFrame,
+                        bitis: date | None = None) -> dict:
+    """Senaryo sayfasının açılır listeleri ve tarih kutularının varsayılanları.
+
+    Aşamalar ve sebepler proses sırasıyla (sebep_id sırası). Varsayılan taban, istekte
+    yalnızca bitis verildiğinde /senaryo'nun kullanacağı tabanın aynısı.
+    """
+    sebepler = kusur_sebepleri.sort_values("sebep_id")
+    kodlar = taban_vardiyalarini_sec(vardiyalar, bitis=bitis)
+    tarihler = pd.to_datetime(vardiyalar.set_index("vardiya_kodu")["tarih"])
+    taban = tarihler.loc[kodlar]
+    return {
+        "asamalar": list(dict.fromkeys(sebepler["asama"])),
+        "sebepler": [
+            {"sebep_id": int(s.sebep_id), "asama": s.asama, "sebep_adi": s.sebep_adi,
+             "etiket": f"{s.asama} – {s.sebep_adi}"}
+            for s in sebepler.itertuples()
+        ],
+        "veri_araligi": {"baslangic": tarihler.min().date(), "bitis": tarihler.max().date()},
+        "varsayilan_taban": {
+            "baslangic": taban.iloc[0].date(),
+            "bitis": taban.iloc[-1].date(),
+            "vardiya_sayisi": len(kodlar),
+            "fiyat_tarihi": varsayilan_fiyat_tarihi(taban, bitis),
+        },
+        "tam_taban_vardiya_sayisi": VARSAYILAN_TABAN_VARDIYA_SAYISI,
+        "kisa_taban_esigi": KISA_TABAN_ESIGI,
+    }
 
 
 def degisiklikleri_dogrula(degisiklikler: list[dict], kusur_sebepleri: pd.DataFrame) -> list[dict]:
@@ -229,7 +266,8 @@ def senaryo_hesapla(
 ) -> dict:
     """Senaryo sonucu: taban, her değişikliğin etkisi, toplam, kapasite ve yatırım.
 
-    fiyat_tarihi verilmezse taban dönemin son vardiyasının tarihi. Hatalı istek GecersizIstek.
+    fiyat_tarihi verilmezse bitis, o da verilmediyse taban dönemin son vardiyasının tarihi.
+    Hatalı istek GecersizIstek.
     """
     if yatirim_tl is not None and yatirim_tl <= 0:
         raise GecersizIstek("yatirim_tl 0'dan büyük olmalı.")
@@ -237,7 +275,7 @@ def senaryo_hesapla(
     kodlar = taban_vardiyalarini_sec(vardiyalar, baslangic, bitis)
     tarihler = pd.to_datetime(vardiyalar.set_index("vardiya_kodu")["tarih"]).loc[kodlar]
     if fiyat_tarihi is None:
-        fiyat_tarihi = tarihler.iloc[-1].date()
+        fiyat_tarihi = varsayilan_fiyat_tarihi(tarihler, bitis)
 
     bedeller = vardiya_bedelleri(kodlar, vardiyalar, pres_calismalari, fire_kayitlari,
                                  kusur_sebepleri, rota_asamalari, parametreler,
