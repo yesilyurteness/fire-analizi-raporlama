@@ -97,6 +97,7 @@ Bu bir teorik üst sınırdır: yapısal firenin, prosesin doğası gereği kaç
 - Değişken kayıp: 30.854.863 TL.
 - Kalemlere göre: yapısal fire %73,1, toz boya %12,5, pres %3,3, eloksal %3,1, kesme %2,1; diğerleri %1,3 ve altı.
 - Kapasite kaybı: 14.901.032 TL; %78,1'i yapısal fireden.
+- Kg başına en pahalı fire Ahşap desen: 61,50 TL/kg, yapısal firenin (26,60 TL/kg) iki katından fazla. En uzun rotada Paketleme'den hemen önce ayrıldığı için Pres'ten itibaren yedi aşamanın enerjisini ve malzemesini taşır.
 
 **Raporda kutular hacimden bağımsız karşılaştırılır.** Kutudaki büyük sayı vardiyanın toplamıdır. Ok ise kütük kg başına değeri önceki 30 vardiyanın ortalamasıyla karşılaştırır. Böylece yalnızca daha çok üretilen bir vardiya "daha kötü" görünmez.
 

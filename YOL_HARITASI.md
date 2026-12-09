@@ -38,6 +38,7 @@ Her sürüm yöneticinin bir sorusuna cevap verir. Her sürüm kendi başına ç
 - **Karmaya göre düzeltilmiş toplam kontrol grafiği:** her vardiyanın beklenen kusur oranı rota karmasından hesaplanır, gerçek oran onunla kıyaslanır. Gerekçe: v2 doğrulamasında Laney p′ toplam grafiğin verdiği 4 alarmın hepsi tek rotalı vardiyalardan geldi; sinyal süreçten değil ürün karmasından.
 - **Yapısal fire izleme ve kütük boyu analizi:** v2'de yapısal fire, tesis içinde boşa giden CO2'nin %69'u çıktı; v3'teki tedarikçi gizli gerçeğiyle birlikte ele alınacak.
 - **Rapor:** haftalık/aylık yönetici raporu (n8n, Pazartesi).
+- **Teslim güvencesi:** `vardiya_raporlari` kaydı n8n gönderimi başarılı olduktan sonra yazılsın (ör. teslim bildirimi uç noktası) ve n8n'e hata akışı (Error Workflow) eklensin.
 - **MLOps:** model dosyası ve meta verisi, aylık yeniden eğitim, model kartı.
 - **Bitti:** model gizli ilişkileri buluyor (testle kontrol), haftalık rapor otomatik, OEE hesaplanıyor, `v3.0` etiketi.
 

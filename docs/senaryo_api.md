@@ -101,6 +101,10 @@ GET /senaryo/secenekler?bitis=2026-03-11
 
 Tarayıcı için HTML sayfası. Hesap yapmaz: girdileri `POST /senaryo`'ya gönderir, cevabı tablo, kutular ve (iki ya da daha fazla değişiklikte) yatay çubuk grafik olarak gösterir. Kimlik doğrulama yoktur; iç ağ için tasarlandı.
 
+- **Girdiler:** taban dönem, fiyat tarihi, bir ya da birden çok değişiklik (tür, kalem, %5–%100 kaydırıcı) ve isteğe bağlı yatırım tutarı.
+- **Sonuçlar:** her değişiklik ve toplam için yıllık tasarruf, azalan kütük, enerji ve CO2; karbon ayak izi ve CBAM önce/sonra; geri ödeme ya da 1 yılda geri dönecek azami yatırım; ayrı bir kutuda kapasite kazancı.
+- **Raporla aynı görünüm:** sayfa Jinja2 şablonu ve düz JavaScript'tir. Renkler `analiz/renkler.py`'den, Inter fontu servisten gelir; grafik kütüphanesiz SVG'dir. Dış CDN kullanılmaz: fabrika iç ağında internet olmayabilir.
+
 URL parametreleri (hepsi isteğe bağlı) sayfayı bir değişiklik seçili açar ve hesabı hemen yapar:
 
 | Parametre | Açıklama |
@@ -115,4 +119,4 @@ URL parametreleri (hepsi isteğe bağlı) sayfayı bir değişiklik seçili aça
 
 Bilinmeyen aşama ya da sebep hata vermez: sayfa varsayılan hâliyle ve bir uyarıyla açılır. Biçim ya da aralık hatası (ör. `oran=2`) 422 döner.
 
-**Rapordaki bağlantı:** öncelikli alarm (yönetici değerlendirmesinin ilk cümlesindeki ve 2. sayfadaki grafikteki sebep) üst sınır aşımıysa bağlantı o sebebi %50 azalma seçili açar. Alarm yoksa, yalnızca alt sınır altı varsa (azaltma anlamsız) ya da yalnızca toplam oran alarmı varsa (sebep karşılığı yok) varsayılan sayfa açılır. Her durumda `bitis` vardiya tarihidir. Adresin başı `SERVIS_ADRESI` ortam değişkeninden gelir.
+**Rapordaki bağlantı:** öncelikli alarm (yönetici değerlendirmesinin ilk cümlesindeki ve 2. sayfadaki grafikteki sebep) üst sınır aşımıysa bağlantı o sebebi %50 azalma seçili açar. Alarm yoksa, yalnızca alt sınır altı varsa (azaltma anlamsız) ya da yalnızca toplam oran alarmı varsa (sebep karşılığı yok) varsayılan sayfa açılır. Her durumda `bitis` vardiya tarihidir: eski bir vardiyanın raporu yeniden üretildiğinde de sayfa raporun anlattığı dönemi gösterir. Adresin başı `SERVIS_ADRESI` ortam değişkeninden gelir (varsayılan `http://localhost:8000`); e-postadaki bağlantının yöneticinin bilgisayarında açılması için iç ağdaki sunucu adı ya da IP yazılmalıdır.
